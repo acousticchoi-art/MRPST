@@ -14,7 +14,7 @@ export const backupTables=[
 export type Row=Record<string,unknown>;
 export const restoreColumns={
  departments:"id code name_en name_my name_ko is_active created_at",
- students:"id student_number full_name full_name_my full_name_en gender date_of_birth admission_date admission_year admission_term program cohort student_status phone email guardian_name guardian_phone national_registration_id home_city ethnicity notes created_by created_at updated_at program_code current_semester graduation_year graduation_term graduation_date graduation_number auth_user_id",
+ students:"id student_number full_name full_name_my full_name_en gender date_of_birth admission_date admission_year admission_term program cohort student_status source_enrollment_code source_enrollment_label phone email guardian_name guardian_phone national_registration_id home_city ethnicity notes created_by created_at updated_at program_code current_semester graduation_year graduation_term graduation_date graduation_number auth_user_id",
  academic_grades:"id student_id course_id term_id score grade remarks entered_by created_at updated_at",
  academic_calendar_events:"id title description event_type start_date end_date start_time end_time location is_published created_by updated_by created_at updated_at",
  facility_buildings:"id building_code name location floors area_sqm building_status description created_by created_at updated_at",

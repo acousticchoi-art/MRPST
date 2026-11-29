@@ -13,7 +13,7 @@ export async function GET() {
 
   const [students,scholarships,graduations,statusHistory] = await Promise.all([
     supabase.from("students")
-      .select("id,auth_user_id,program_code,current_semester,student_number,full_name,full_name_my,full_name_en,gender,date_of_birth,admission_date,admission_year,admission_term,program,cohort,student_status,phone,email,guardian_name,guardian_phone,national_registration_id,home_city,ethnicity,notes,graduation_year,graduation_term,graduation_date,graduation_number")
+      .select("id,auth_user_id,program_code,current_semester,student_number,full_name,full_name_my,full_name_en,gender,date_of_birth,admission_date,admission_year,admission_term,program,cohort,student_status,source_enrollment_code,source_enrollment_label,phone,email,guardian_name,guardian_phone,national_registration_id,home_city,ethnicity,notes,graduation_year,graduation_term,graduation_date,graduation_number")
       .order("student_number"),
     supabase.rpc("mrpst_student_scholarship_history"),
     supabase.from("student_graduations").select("id,student_id,program_code,graduation_year,graduation_term,graduation_date,degree_name,graduation_number,honors,notes,approved_at").order("graduation_year",{ascending:false}),

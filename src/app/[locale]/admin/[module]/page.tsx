@@ -9,7 +9,6 @@ import {MODULES,getModuleKey,canAccessModule} from "@/lib/auth/permissions";
 import AdminActions from "../AdminActions";
 import AdminMenuDetails from "../AdminMenuDetails";
 import InlineAdminEditor from "../InlineAdminEditor";
-import InlinePageEditor from "../../InlinePageEditor";
 const AdminEnglishTranslator=dynamic(()=>import("../AdminEnglishTranslator"));
 const AdminMyanmarTranslator=dynamic(()=>import("../AdminMyanmarTranslator"));
 const FinanceModule=dynamic(()=>import("./FinanceModule"));
@@ -54,19 +53,7 @@ export default async function ModulePage({params}:{params:Promise<{locale:string
   const moduleGroups=[["academic",["students","academics"]],["finance",["finance"]],["operations",["facilities","library","meetings"]],["system",["administration","website"]]] as const;
   const visibleInGroup=(keys:readonly string[])=>visible.filter(([moduleKey])=>keys.includes(moduleKey));
   const moduleNames:Record<string,string>={finance:t.finance,students:t.students,academics:t.academics,facilities:t.facilities,library:t.library,meetings:t.meetings,administration:t.administration,website:t.website};
-  // Fetch the stored edit with the server-rendered page so it is available
-  // before client-side modules mount and can be reapplied after re-renders.
-  let inlineValues:Record<string,string>={};
-  if(locale==="ko"){
-    const {data}=await supabase.from("website_contents").select("body")
-      .eq("content_type","page").eq("content_key",`inline-page-admin-${module}`)
-      .eq("locale",locale).eq("is_published",true).maybeSingle();
-    try{
-      const saved=data?.body?JSON.parse(data.body):{};
-      if(saved&&typeof saved==="object"&&!Array.isArray(saved))inlineValues=saved;
-    }catch{}
-  }
-  const adminShell=(content:ReactNode)=>locale==="en"?content:locale==="my"?<InlineAdminEditor locale={locale}>{content}</InlineAdminEditor>:<InlinePageEditor pageKey={`admin-${module}`} locale={locale} initialValues={inlineValues}>{content}</InlinePageEditor>;
+  const adminShell=(content:ReactNode)=>locale==="my"?<InlineAdminEditor locale={locale}>{content}</InlineAdminEditor>:content;
   return <>{locale==="en"&&<AdminEnglishTranslator/>}{locale==="my"&&<AdminMyanmarTranslator locale={locale}/>} {adminShell(<div className="admin">
     <aside className="sidebar">
       <Link prefetch={false} href={`/${locale}/admin`} className="brand mobile-sidebar-brand"><span className="brand-logo"><img src="/mrpst-logo.png" alt="MRPST 공식 로고"/></span><span>MRPST<small>{t.admin}</small></span></Link>

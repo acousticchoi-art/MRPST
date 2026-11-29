@@ -36,6 +36,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const [courseId,setCourseId]=useState("");
  const [tab,setTab]=useState<"lookup"|"entry">("entry");
  const [search,setSearch]=useState("");
+ const [appliedLookup,setAppliedLookup]=useState<{programCode:string|null;level:string;search:string}|null>(null);
  const [selectedStudentId,setSelectedStudentId]=useState("");
  const [inputValues,setInputValues]=useState<Record<string,string>>({});
  const [currentUserId,setCurrentUserId]=useState("");
@@ -123,7 +124,9 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const visibleCourses=useMemo(()=>courses.filter(x=>(!departmentId||x.department_id===departmentId)&&(!level||x.level===level||x.level==="All Levels")),[courses,departmentId,level]);
  const entryCourses=useMemo(()=>visibleCourses.filter(x=>x.is_active),[visibleCourses]);
  useEffect(()=>{if(!entryCourses.some(x=>x.id===courseId))setCourseId(entryCourses[0]?.id??"");},[entryCourses,courseId]);
- const visibleStudents=useMemo(()=>students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||x.cohort===level)&&(!search.trim()||x.full_name.toLowerCase().includes(search.toLowerCase())||x.student_number.toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>Number.isFinite(Number(a.student_number))&&Number.isFinite(Number(b.student_number))?Number(a.student_number)-Number(b.student_number):a.student_number.localeCompare(b.student_number)),[students,programCode,level,search]);
+ const entryFilterStudents=useMemo(()=>students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||x.cohort===level)),[students,programCode,level]);
+ const lookupStudents=useMemo(()=>appliedLookup?students.filter(x=>(!appliedLookup.programCode||x.program_code===appliedLookup.programCode)&&(!appliedLookup.level||x.cohort===appliedLookup.level)&&(!appliedLookup.search||x.full_name.toLowerCase().includes(appliedLookup.search)||x.student_number.toLowerCase().includes(appliedLookup.search))).sort((a,b)=>Number.isFinite(Number(a.student_number))&&Number.isFinite(Number(b.student_number))?Number(a.student_number)-Number(b.student_number):a.student_number.localeCompare(b.student_number)):[],[students,appliedLookup]);
+ const visibleStudents=tab==="lookup"?lookupStudents:entryFilterStudents;
  const termGrades=useMemo(()=>termId==="all"?grades:grades.filter(x=>x.term_id===termId),[grades,termId]);
  const gradeByKey=useMemo(()=>new Map(termGrades.map(x=>[gradeKey(x.student_id,x.course_id,x.term_id),x])),[termGrades]);
  const selectedStudent=students.find(x=>x.id===selectedStudentId);
@@ -150,6 +153,13 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   });
  },[courseId,termId,entryStudents,entryCourses,departments,enrollments]);
  const currentCourse=entryCourses.find(x=>x.id===courseId);
+ const submitLookup=()=>{
+  if(!departmentId&&!level&&!search.trim()){
+   setError(englishUI?"Choose a department or year, or enter a student name or number before searching.":locale==="my"?"ရှာဖွေမီ ဌာန သို့မဟုတ် အတန်းနှစ်ကို ရွေးပါ၊ သို့မဟုတ် ကျောင်းသားအမည်/နံပါတ်ကို ထည့်ပါ။":"학과·학년을 선택하거나 학생 이름·순번을 입력한 뒤 검색하세요.");
+   return;
+  }
+  setError("");setSelectedStudentId("");setAppliedLookup({programCode,level,search:search.trim().toLowerCase()});
+ };
  useEffect(()=>{
   const next:Record<string,string>={};
   inputStudents.forEach(student=>{const existing=gradeByKey.get(gradeKey(student.id,courseId,termId));next[student.id]=existing?.score===null||existing?.score===undefined?"":String(existing.score);});
@@ -247,9 +257,9 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
    <span className={styles.permission}>{canManage&&academicMutationsEnabled?(englishUI?"Grade entry enabled":"점수 입력 가능"):(englishUI?"Read only":"조회 전용")}</span>
   </div>
   <div className={styles.filters}>
-   <label>{(englishUI?"1. Select semester":"1. 학기 선택")}<select value={termId} onChange={e=>{const next=e.target.value;setTermId(next);if(next==="all")setTab("lookup");else onTermChange?.(next);}}><option value="">{(englishUI?"Select semester":"학기 선택")}</option><option value="all">{englishUI?"All terms (full ACCDE history)":"전체 학기 (ACCDE 전체 성적)"}</option>{terms.map(x=><option key={x.id} value={x.id}>{x.name} ({x.academic_year})</option>)}</select></label>
-   <label>{(englishUI?"2. Select department":"2. 학과 선택")}<select value={departmentId} onChange={e=>{setDepartmentId(e.target.value);setSelectedStudentId("");}}><option value="">{englishUI?"All departments":"전체 학과"}</option>{departments.map(x=><option key={x.id} value={x.id}>{locale==="en"?(x.name_en||x.name_ko||x.code):locale==="my"?(x.name_my||x.name_en||x.name_ko||x.code):(x.name_ko||x.name_en||x.code)}</option>)}</select></label>
-   <label>{(englishUI?"3. Select year":"3. 학년 선택")}<select value={level} onChange={e=>{setLevel(e.target.value);setSelectedStudentId("");}}><option value="">{(englishUI?"All years":"전체 학년")}</option>{levels.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+   <label>{(englishUI?"1. Select semester":"1. 학기 선택")}<select value={termId} onChange={e=>{const next=e.target.value;setTermId(next);setAppliedLookup(null);setSelectedStudentId("");if(next==="all")setTab("lookup");else onTermChange?.(next);}}><option value="">{(englishUI?"Select semester":"학기 선택")}</option><option value="all">{englishUI?"All terms (full ACCDE history)":"전체 학기 (ACCDE 전체 성적)"}</option>{terms.map(x=><option key={x.id} value={x.id}>{x.name} ({x.academic_year})</option>)}</select></label>
+   <label>{(englishUI?"2. Select department":"2. 학과 선택")}<select value={departmentId} onChange={e=>{setDepartmentId(e.target.value);setAppliedLookup(null);setSelectedStudentId("");}}><option value="">{englishUI?"All departments":"전체 학과"}</option>{departments.map(x=><option key={x.id} value={x.id}>{locale==="en"?(x.name_en||x.name_ko||x.code):locale==="my"?(x.name_my||x.name_en||x.name_ko||x.code):(x.name_ko||x.name_en||x.code)}</option>)}</select></label>
+   <label>{(englishUI?"3. Select year":"3. 학년 선택")}<select value={level} onChange={e=>{setLevel(e.target.value);setAppliedLookup(null);setSelectedStudentId("");}}><option value="">{(englishUI?"All years":"전체 학년")}</option>{levels.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
   </div>
   <div className={styles.stats}>
    <article><span>{(englishUI?"Student":"학생")}</span><strong>{stats.students}</strong></article>
@@ -263,8 +273,8 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   <div className={styles.tabs} aria-label={(englishUI?"Select grading task":"성적 업무 선택")}><button type="button" disabled={termId==="all"} className={tab==="entry"?styles.activeTab:""} onClick={()=>setTab("entry")}>{(englishUI?"Enter scores by course":"과목별 점수 입력")}</button><button type="button" className={tab==="lookup"?styles.activeTab:""} onClick={()=>setTab("lookup")}>{(englishUI?"View grades by student":"학생별 성적 확인")}</button></div>
   {tab==="lookup"&&<section className={styles.panel}>
    <div className={styles.panelHead}><div><h3>{(englishUI?"View grades by student":"학생별 성적 확인")}</h3><p>{termId==="all"?(englishUI?"Select a student to load the complete ACCDE grade history.":"학생을 선택하면 ACCDE 전체 학기 성적을 불러옵니다."):(englishUI?"Select a student name to view course scores and courses with missing scores.":"학생 이름을 누르면 과목별 점수와 미입력 과목을 볼 수 있습니다.")}</p></div><div className={styles.actions}><button onClick={exportCsv} disabled={!visibleStudents.length||termId==="all"}>{(englishUI?"CSV for Excel":"엑셀용 CSV")}</button><button onClick={()=>window.print()}>{(englishUI?"Print":"인쇄")}</button></div></div>
-   <input className={styles.search} value={search} onChange={e=>setSearch(e.target.value)} placeholder={(englishUI?"Search student name or sequence number":"학생 이름 또는 순번 검색")}/>
-    {loading||termLoading?<p className={styles.empty}>{(englishUI?"Loading data…":"데이터를 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"No.":"순번")}</th><th>{(englishUI?"Student name":"학생 이름")}</th><th>{(englishUI?"Year":"학년")}</th><th>{(englishUI?"Courses with entries":"입력 과목")}</th><th>{(englishUI?"Average score":"평균 점수")}</th><th></th></tr></thead><tbody>
+   <div className={styles.queryBar}><input className={styles.search} value={search} onChange={e=>{setSearch(e.target.value);setAppliedLookup(null);setSelectedStudentId("");}} onKeyDown={e=>{if(e.key==="Enter")submitLookup();}} placeholder={(englishUI?"Search student name or sequence number":"학생 이름 또는 순번 검색")}/><button className={styles.primary} type="button" onClick={submitLookup}>{englishUI?"Search":locale==="my"?"ရှာဖွေရန်":"검색"}</button></div>
+    {!appliedLookup?<p className={styles.empty}>{englishUI?"Set at least one filter, then select Search to show results.":locale==="my"?"စစ်ထုတ်မှု အနည်းဆုံးတစ်ခု သတ်မှတ်ပြီး ရှာဖွေရန်ကို နှိပ်ပါ။":"학과·학년 또는 학생 이름/순번을 설정한 뒤 검색을 누르면 결과가 표시됩니다."}</p>:loading||termLoading?<p className={styles.empty}>{(englishUI?"Loading data…":"데이터를 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"No.":"순번")}</th><th>{(englishUI?"Student name":"학생 이름")}</th><th>{(englishUI?"Year":"학년")}</th><th>{(englishUI?"Courses with entries":"입력 과목")}</th><th>{(englishUI?"Average score":"평균 점수")}</th><th></th></tr></thead><tbody>
     {visibleStudents.map(student=>{const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&(termId==="all"||e.term_id===termId)&&visibleCourses.some(course=>course.id===e.course_id)&&["enrolled","completed"].includes(e.enrollment_status));const scores=studentEnrollments.map(e=>gradeByKey.get(gradeKey(student.id,e.course_id,e.term_id))?.score).filter((v):v is number=>v!==null&&v!==undefined);const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;return <tr key={student.id} className={selectedStudentId===student.id?styles.selectedRow:""}><td>{student.student_number}</td><td><button className={styles.nameButton} onClick={()=>setSelectedStudentId(student.id)}>{student.full_name}</button></td><td>{student.cohort||"—"}</td><td>{termId==="all"?(selectedStudentId===student.id&&!historyLoading?`${scores.length} / ${studentEnrollments.length}`:(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세에서 확인")):`${scores.length} / ${studentEnrollments.length}`}</td><td>{termId==="all"&&selectedStudentId!==student.id?"—":average===null?"—":average.toFixed(2)}</td><td><button className={styles.smallButton} onClick={()=>setSelectedStudentId(student.id)}>{(englishUI?"Details":"상세")}</button></td></tr>;})}
     {!visibleStudents.length&&<tr><td colSpan={6} className={styles.empty}>{(englishUI?"No students match your criteria.":"선택한 조건에 해당하는 학생이 없습니다.")}</td></tr>}
    </tbody></table></div>}

@@ -6,6 +6,7 @@ import AdminModuleHeading from "./AdminModuleHeading";
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {AdminFormActions,FormField,SearchSelect} from "./AdminUI";
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
+import {allRows} from "@/lib/complete-rows";
 import GradeManagementModule from "./GradeManagementModule";
 import {usePathname} from "next/navigation";
 import TimetableBuilder from "./TimetableBuilder";
@@ -21,7 +22,7 @@ export default function AcademicsModule(){
  const locale=pathname.startsWith("/en/")?"en":pathname.startsWith("/my/")?"my":"ko";
  const mutationsEnabled=process.env.NEXT_PUBLIC_MRPST_ACADEMIC_MUTATIONS_ENABLED!=="false";
  const [terms,setTerms]=useState<Row[]>([]),[courses,setCourses]=useState<Row[]>([]),[departments,setDepartments]=useState<Row[]>([]),[students,setStudents]=useState<Row[]>([]),[enrol,setEnrol]=useState<Row[]>([]),[grades,setGrades]=useState<Row[]>([]),[syllabi,setSyllabi]=useState<Row[]>([]),[instructors,setInstructors]=useState<Row[]>([]),[teachingAssignments,setTeachingAssignments]=useState<Row[]>([]),[timetableEntries,setTimetableEntries]=useState<Row[]>([]),[timetableEvents,setTimetableEvents]=useState<Row[]>([]);
- const [tab,setTab]=useState("overview"),[selectedTerm,setSelectedTerm]=useState(""),[search,setSearch]=useState(""),[courseDepartmentFilter,setCourseDepartmentFilter]=useState(""),[courseKindFilter,setCourseKindFilter]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[modal,setModal]=useState(""),[canManage,setCanManage]=useState(false),[editingEntityId,setEditingEntityId]=useState(""),[editingSyllabusId,setEditingSyllabusId]=useState(""),[printingSyllabus,setPrintingSyllabus]=useState<Row|null>(null),[instructorForm,setInstructorForm]=useState<any>({full_name:"",department_id:"",title:"",email:"",phone:"",employment_type:"full_time",notes:"",is_active:true}),[assignmentForm,setAssignmentForm]=useState<any>({term_id:"",course_id:"",instructor_id:"",weekly_hours:"3",assignment_role:"primary",notes:""}),[editingAssignmentId,setEditingAssignmentId]=useState("");
+ const [tab,setTab]=useState("overview"),[selectedTerm,setSelectedTerm]=useState(""),[search,setSearch]=useState(""),[courseDepartmentFilter,setCourseDepartmentFilter]=useState(""),[courseKindFilter,setCourseKindFilter]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[modal,setModal]=useState(""),[canManage,setCanManage]=useState(false),[editingEntityId,setEditingEntityId]=useState(""),[editingSyllabusId,setEditingSyllabusId]=useState(""),[printingSyllabus,setPrintingSyllabus]=useState<Row|null>(null),[instructorForm,setInstructorForm]=useState<any>({full_name:"",department_id:"",title:"",email:"",phone:"",employment_type:"full_time",notes:"",is_active:true}),[assignmentForm,setAssignmentForm]=useState<any>({term_id:"",course_id:"",instructor_id:"",weekly_hours:"3",assignment_role:"primary",notes:""}),[editingAssignmentId,setEditingAssignmentId]=useState(""),[academicRecordsRefreshKey,setAcademicRecordsRefreshKey]=useState(0);
  const [term,setTerm]=useState<any>(blankTerm),[course,setCourse]=useState<any>(blankCourse),[grade,setGrade]=useState<any>({student_id:"",course_id:"",term_id:"",score:"",grade:"",remarks:""}),[syllabus,setSyllabus]=useState<any>({course_id:"",term_id:"",instructor:"",objectives:"",learning_outcomes:"",teaching_methods:"",textbooks:"",assessment_methods:"",weekly_text:""});
  const load=useCallback(async()=>{setLoading(true);setError("");try{
  const response=await fetch("/api/admin/data/academics",{cache:"no-store",credentials:"same-origin",headers:{Accept:"application/json"}});
@@ -31,9 +32,25 @@ export default function AcademicsModule(){
  const keys=["terms","courses","departments","students","enrol","grades","syllabi","instructors","teachingAssignments","timetableEntries","timetableEvents"];
  const errors=keys.map(key=>data?.[key]?.error).filter(Boolean);if(errors.length)throw new Error(errors.join(" · "));if(!keys.every(key=>Array.isArray(data?.[key]?.data)))throw new Error(invalidResponse);
  const values=keys.map(key=>data[key]?.data??[]);
- setCanManage(!!data.canManage);setTerms(values[0]);setCourses(values[1]);setDepartments(values[2]);setStudents(values[3]);setEnrol(values[4]);setGrades(values[5]);setSyllabi(values[6]);setInstructors(values[7]);setTeachingAssignments(values[8]);setTimetableEntries(values[9]);setTimetableEvents(values[10]);setSelectedTerm(current=>current||(values[0]?.[0]?.id??""));
+ setCanManage(!!data.canManage);setTerms(values[0]);setCourses(values[1]);setDepartments(values[2]);setStudents(values[3]);setSyllabi(values[6]);setInstructors(values[7]);setTeachingAssignments(values[8]);setTimetableEntries(values[9]);setTimetableEvents(values[10]);setSelectedTerm(current=>current||(values[0]?.[0]?.id??""));setAcademicRecordsRefreshKey(value=>value+1);
  }catch(e:any){setError(e?.message||String(e)||"데이터를 불러오지 못했습니다.");}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);
+ useEffect(()=>{
+  let active=true;
+  if(!db||!selectedTerm){setEnrol([]);setGrades([]);return;}
+  const loadAcademicRecords=async()=>{
+   const [nextEnrol,nextGrades]=await Promise.all([
+    allRows((start,end)=>db.from("academic_enrollments").select("id,student_id,course_id,term_id,enrollment_status",{count:"exact"}).eq("term_id",selectedTerm).order("id").range(start,end),1000),
+    allRows((start,end)=>db.from("academic_grades").select("id,student_id,course_id,term_id,score,grade,entered_by",{count:"exact"}).eq("term_id",selectedTerm).order("id").range(start,end),1000)
+   ]);
+   if(!active)return;
+   const recordError=nextEnrol.error||nextGrades.error;
+   if(recordError){setError(recordError);setEnrol([]);setGrades([]);return;}
+   setEnrol(nextEnrol.data??[]);setGrades(nextGrades.data??[]);
+  };
+  void loadAcademicRecords();
+  return()=>{active=false;};
+ },[db,selectedTerm,academicRecordsRefreshKey]);
  useEffect(()=>{if(tab==="faculty")setTab("assignments");},[tab]);
  useEffect(()=>{if(!printingSyllabus)return;document.body.classList.add("print-syllabus");const afterPrint=()=>{document.body.classList.remove("print-syllabus");setPrintingSyllabus(null);};window.addEventListener("afterprint",afterPrint);const timer=window.setTimeout(()=>window.print(),180);return()=>{window.clearTimeout(timer);window.removeEventListener("afterprint",afterPrint);document.body.classList.remove("print-syllabus");};},[printingSyllabus]);
 

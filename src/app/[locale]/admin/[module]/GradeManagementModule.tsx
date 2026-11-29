@@ -42,6 +42,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const [loading,setLoading]=useState(true);
  const [termLoading,setTermLoading]=useState(true);
  const [termRefreshKey,setTermRefreshKey]=useState(0);
+ const [historyLoading,setHistoryLoading]=useState(false);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -75,13 +76,13 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  useEffect(()=>{if(!termId&&terms.length){const nextId=(terms.find(x=>x.status==="active")??terms[0]).id;setTermId(nextId);onTermChange?.(nextId);}},[termId,terms,onTermChange]);
  useEffect(()=>{
   let active=true;
-  if(!db||!termId){setGrades([]);setEnrollments([]);setTermLoading(false);return;}
+  if(!db||!termId||termId==="all"){setGrades([]);setEnrollments([]);setTermLoading(false);return;}
   const loadSelectedTerm=async()=>{
    setTermLoading(true);setError("");
    try{
     const [g,e]=await Promise.all([
-     allRows((start,end)=>{let query=db.from("academic_grades").select("id,student_id,course_id,term_id,score,grade,remarks,updated_at,entered_by",{count:"exact"});if(termId!=="all")query=query.eq("term_id",termId);return query.order("updated_at",{ascending:false}).order("id").range(start,end);},1000),
-     allRows((start,end)=>{let query=db.from("academic_enrollments").select("id,student_id,course_id,term_id,enrollment_status",{count:"exact"});if(termId!=="all")query=query.eq("term_id",termId);return query.order("id").range(start,end);},1000)
+     allRows((start,end)=>db.from("academic_grades").select("id,student_id,course_id,term_id,score,grade,remarks,updated_at,entered_by",{count:"exact"}).eq("term_id",termId).order("updated_at",{ascending:false}).order("id").range(start,end),1000),
+     allRows((start,end)=>db.from("academic_enrollments").select("id,student_id,course_id,term_id,enrollment_status",{count:"exact"}).eq("term_id",termId).order("id").range(start,end),1000)
     ]);
     const errors=[g.error,e.error].filter(Boolean);
     if(errors.length)throw new Error(errors.join(" · "));
@@ -92,6 +93,24 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   void loadSelectedTerm();
   return ()=>{active=false;};
  },[db,termId,termRefreshKey]);
+ useEffect(()=>{
+  let active=true;
+  if(!db||termId!=="all"||!selectedStudentId){setHistoryLoading(false);return;}
+  const loadStudentHistory=async()=>{
+   setHistoryLoading(true);setError("");setGrades([]);setEnrollments([]);
+   try{
+    const [g,e]=await Promise.all([
+     allRows((start,end)=>db.from("academic_grades").select("id,student_id,course_id,term_id,score,grade,remarks,updated_at,entered_by",{count:"exact"}).eq("student_id",selectedStudentId).order("updated_at",{ascending:false}).order("id").range(start,end),1000),
+     allRows((start,end)=>db.from("academic_enrollments").select("id,student_id,course_id,term_id,enrollment_status",{count:"exact"}).eq("student_id",selectedStudentId).order("id").range(start,end),1000)
+    ]);
+    const historyError=g.error||e.error;if(historyError)throw new Error(historyError);
+    if(active){setGrades((g.data??[]) as Grade[]);setEnrollments((e.data??[]) as Enrollment[]);}
+   }catch(err:any){if(active)setError(err?.message||"학생의 전체 성적을 불러오지 못했습니다.");}
+   finally{if(active)setHistoryLoading(false);}
+  };
+  void loadStudentHistory();
+  return()=>{active=false;};
+ },[db,termId,selectedStudentId,termRefreshKey]);
 
  const displayCourse=(c:Course)=>locale==="my"?(c.title_my||c.title):c.title;
  const department=departments.find(x=>x.id===departmentId);
@@ -235,26 +254,26 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   <div className={styles.stats}>
    <article><span>{(englishUI?"Student":"학생")}</span><strong>{stats.students}</strong></article>
    <article><span>{(englishUI?"Course":"과목")}</span><strong>{stats.courses}</strong></article>
-   <article><span>{(englishUI?"Scores entered":"점수 입력 완료")}</span><strong>{stats.entered}</strong></article>
-   <article><span>{(englishUI?"Scores missing":"점수 미입력")}</span><strong>{stats.missing}</strong></article>
+   <article><span>{(englishUI?"Scores entered":"점수 입력 완료")}</span><strong>{termId==="all"?(englishUI?"Select student":locale==="my"?"ကျောင်းသားရွေးပါ":"학생 선택"):stats.entered}</strong></article>
+   <article><span>{(englishUI?"Scores missing":"점수 미입력")}</span><strong>{termId==="all"?(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세 확인"):stats.missing}</strong></article>
   </div>
   {error&&<div className={styles.alertError}>{englishUI?englishDisplay(error):error}</div>}{notice&&<div className={styles.alertSuccess}>{englishUI?englishDisplay(notice):notice}</div>}{!academicMutationsEnabled&&<div className={styles.alert}>{(englishUI?"Grade changes are locked in safety mode. Viewing and printing remain available.":"성적 변경 기능이 안전 모드로 잠겨 있습니다. 조회와 출력은 사용할 수 있습니다.")}</div>}
   {!db&&<div className={styles.alert}>{(englishUI?"Supabase connection configuration is required.":"Supabase 연결 설정이 필요합니다.")}</div>}
   {!canManage&&db&&<div className={styles.alert}>{(englishUI?"Grade management permission could not be verified. Sign in as a Super Administrator or administrative officer.":"성적관리 권한이 확인되지 않았습니다. Super Admin 또는 행정 담당자 계정으로 로그인해 주세요.")}</div>}
   <div className={styles.tabs} aria-label={(englishUI?"Select grading task":"성적 업무 선택")}><button type="button" disabled={termId==="all"} className={tab==="entry"?styles.activeTab:""} onClick={()=>setTab("entry")}>{(englishUI?"Enter scores by course":"과목별 점수 입력")}</button><button type="button" className={tab==="lookup"?styles.activeTab:""} onClick={()=>setTab("lookup")}>{(englishUI?"View grades by student":"학생별 성적 확인")}</button></div>
   {tab==="lookup"&&<section className={styles.panel}>
-   <div className={styles.panelHead}><div><h3>{(englishUI?"View grades by student":"학생별 성적 확인")}</h3><p>{(englishUI?"Select a student name to view course scores and courses with missing scores.":"학생 이름을 누르면 과목별 점수와 미입력 과목을 볼 수 있습니다.")}</p></div><div className={styles.actions}><button onClick={exportCsv} disabled={!visibleStudents.length}>{(englishUI?"CSV for Excel":"엑셀용 CSV")}</button><button onClick={()=>window.print()}>{(englishUI?"Print":"인쇄")}</button></div></div>
+   <div className={styles.panelHead}><div><h3>{(englishUI?"View grades by student":"학생별 성적 확인")}</h3><p>{termId==="all"?(englishUI?"Select a student to load the complete ACCDE grade history.":"학생을 선택하면 ACCDE 전체 학기 성적을 불러옵니다."):(englishUI?"Select a student name to view course scores and courses with missing scores.":"학생 이름을 누르면 과목별 점수와 미입력 과목을 볼 수 있습니다.")}</p></div><div className={styles.actions}><button onClick={exportCsv} disabled={!visibleStudents.length||termId==="all"}>{(englishUI?"CSV for Excel":"엑셀용 CSV")}</button><button onClick={()=>window.print()}>{(englishUI?"Print":"인쇄")}</button></div></div>
    <input className={styles.search} value={search} onChange={e=>setSearch(e.target.value)} placeholder={(englishUI?"Search student name or sequence number":"학생 이름 또는 순번 검색")}/>
     {loading||termLoading?<p className={styles.empty}>{(englishUI?"Loading data…":"데이터를 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"No.":"순번")}</th><th>{(englishUI?"Student name":"학생 이름")}</th><th>{(englishUI?"Year":"학년")}</th><th>{(englishUI?"Courses with entries":"입력 과목")}</th><th>{(englishUI?"Average score":"평균 점수")}</th><th></th></tr></thead><tbody>
-    {visibleStudents.map(student=>{const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&(termId==="all"||e.term_id===termId)&&visibleCourses.some(course=>course.id===e.course_id)&&["enrolled","completed"].includes(e.enrollment_status));const scores=studentEnrollments.map(e=>gradeByKey.get(gradeKey(student.id,e.course_id,e.term_id))?.score).filter((v):v is number=>v!==null&&v!==undefined);const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;return <tr key={student.id} className={selectedStudentId===student.id?styles.selectedRow:""}><td>{student.student_number}</td><td><button className={styles.nameButton} onClick={()=>setSelectedStudentId(student.id)}>{student.full_name}</button></td><td>{student.cohort||"—"}</td><td>{scores.length} / {studentEnrollments.length}</td><td>{average===null?"—":average.toFixed(2)}</td><td><button className={styles.smallButton} onClick={()=>setSelectedStudentId(student.id)}>{(englishUI?"Details":"상세")}</button></td></tr>;})}
+    {visibleStudents.map(student=>{const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&(termId==="all"||e.term_id===termId)&&visibleCourses.some(course=>course.id===e.course_id)&&["enrolled","completed"].includes(e.enrollment_status));const scores=studentEnrollments.map(e=>gradeByKey.get(gradeKey(student.id,e.course_id,e.term_id))?.score).filter((v):v is number=>v!==null&&v!==undefined);const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;return <tr key={student.id} className={selectedStudentId===student.id?styles.selectedRow:""}><td>{student.student_number}</td><td><button className={styles.nameButton} onClick={()=>setSelectedStudentId(student.id)}>{student.full_name}</button></td><td>{student.cohort||"—"}</td><td>{termId==="all"?(selectedStudentId===student.id&&!historyLoading?`${scores.length} / ${studentEnrollments.length}`:(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세에서 확인")):`${scores.length} / ${studentEnrollments.length}`}</td><td>{termId==="all"&&selectedStudentId!==student.id?"—":average===null?"—":average.toFixed(2)}</td><td><button className={styles.smallButton} onClick={()=>setSelectedStudentId(student.id)}>{(englishUI?"Details":"상세")}</button></td></tr>;})}
     {!visibleStudents.length&&<tr><td colSpan={6} className={styles.empty}>{(englishUI?"No students match your criteria.":"선택한 조건에 해당하는 학생이 없습니다.")}</td></tr>}
    </tbody></table></div>}
    {selectedStudent&&<div className={styles.detailBackdrop} role="dialog" aria-modal="true" aria-label={(englishUI?"Student grade details":"학생 성적 상세")} onMouseDown={()=>setSelectedStudentId("")}><div className={styles.detail} onMouseDown={event=>event.stopPropagation()}>
     <div className={styles.panelHead}><div><h3>{selectedStudent.full_name}</h3><p>{englishUI?"Student number: ":"순번 "}{selectedStudent.student_number} · {locale==="en"?(department?.name_en||department?.name_ko||selectedStudent.program_code||""):locale==="my"?(department?.name_my||department?.name_en||department?.name_ko||selectedStudent.program_code||""):(department?.name_ko||department?.name_en||selectedStudent.program_code||"")} · {selectedStudent.cohort||""}</p></div><div className={styles.actions}><button onClick={printStudentReport}>{(englishUI?"Print transcript / Save PDF":"성적표 출력 / PDF 저장")}</button><button onClick={()=>setSelectedStudentId("")}>{(englishUI?"Close":"닫기")}</button></div></div>
-    <div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"Term":"학기")}</th><th>{(englishUI?"Course code":"과목 코드")}</th><th>{(englishUI?"Course name":"과목명")}</th><th>{(englishUI?"Score":"점수")}</th><th>{(englishUI?"Grade":"등급")}</th><th>{(englishUI?"Status":"상태")}</th></tr></thead><tbody>
+    {historyLoading?<p className={styles.empty}>{(englishUI?"Loading the complete grade history…":"전체 학기 성적을 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"Term":"학기")}</th><th>{(englishUI?"Course code":"과목 코드")}</th><th>{(englishUI?"Course name":"과목명")}</th><th>{(englishUI?"Score":"점수")}</th><th>{(englishUI?"Grade":"등급")}</th><th>{(englishUI?"Status":"상태")}</th></tr></thead><tbody>
      {studentCourses.map(({course,term,grade})=><tr key={course.id+"|"+(term?.id||termId)}><td>{term?.name||term?.term_code||"—"}</td><td>{course.course_code}</td><td>{displayCourse(course)}</td><td>{grade?.score??"—"}</td><td>{grade?.grade||"—"}</td><td>{grade?.score===null||grade?.score===undefined?<span className={styles.missing}>{(englishUI?"Not entered":"미입력")}</span>:<span className={styles.complete}>{(englishUI?"Entry complete":"입력 완료")}</span>}</td></tr>)}
      {!studentCourses.length&&<tr><td colSpan={6} className={styles.empty}>{(englishUI?"No registered courses.":"등록된 과목이 없습니다.")}</td></tr>}
-    </tbody></table></div>
+    </tbody></table></div>}
    </div></div>}
   </section>}
   {tab==="entry"&&termId!=="all"&&<section className={styles.panel}>

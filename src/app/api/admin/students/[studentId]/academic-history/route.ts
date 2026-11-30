@@ -39,12 +39,29 @@ export async function GET(_request:Request,{params}:{params:Promise<{studentId:s
 export async function PATCH(request:Request,{params}:{params:Promise<{studentId:string}>}) {
   const access=await getServerModuleAccess("students");
   if(!access.ok)return NextResponse.json({error:access.error},{status:access.status});
-  if(!access.canManage)return NextResponse.json({error:"성적 수정 권한이 없습니다."},{status:403});
+  if(!access.canManage)return NextResponse.json({error:"수강·성적 수정 권한이 없습니다."},{status:403});
   const {studentId}=await params;
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)){
     return NextResponse.json({error:"invalid_student_id"},{status:400});
   }
-  const body=await request.json().catch(()=>null) as {gradeId?:unknown;score?:unknown;grade?:unknown;remarks?:unknown}|null;
+  const body=await request.json().catch(()=>null) as {gradeId?:unknown;enrollmentId?:unknown;enrollmentStatus?:unknown;score?:unknown;grade?:unknown;remarks?:unknown}|null;
+  const enrollmentId=typeof body?.enrollmentId==="string"?body.enrollmentId:"";
+  if(enrollmentId){
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(enrollmentId)){
+      return NextResponse.json({error:"수정할 수강 기록을 찾을 수 없습니다."},{status:400});
+    }
+    const enrollmentStatus=typeof body?.enrollmentStatus==="string"?body.enrollmentStatus:"";
+    if(!["enrolled","completed","withdrawn"].includes(enrollmentStatus)){
+      return NextResponse.json({error:"올바른 수강 상태를 선택해 주세요."},{status:400});
+    }
+    const {data,error}=await access.supabase.from("academic_enrollments")
+      .update({enrollment_status:enrollmentStatus})
+      .eq("id",enrollmentId).eq("student_id",studentId)
+      .select("id,student_id,enrollment_status,updated_at").maybeSingle();
+    if(error)return NextResponse.json({error:error.message},{status:500});
+    if(!data)return NextResponse.json({error:"학생의 수강 기록을 찾을 수 없습니다."},{status:404});
+    return NextResponse.json({data,error:null},{headers:{"Cache-Control":"no-store, max-age=0"}});
+  }
   const gradeId=typeof body?.gradeId==="string"?body.gradeId:"";
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(gradeId)){
     return NextResponse.json({error:"수정할 성적 기록을 찾을 수 없습니다."},{status:400});

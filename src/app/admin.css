@@ -2219,7 +2219,18 @@ input,select,textarea,button{max-width:100%}
 
 /* Student detail modal: scroll only the dialog and keep select chevrons clear. */
 .student-detail-overlay{overflow:hidden;overscroll-behavior:none}
-.student-detail-floating{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;touch-action:pan-y}
+.student-detail-floating{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;touch-action:auto}
 .student-detail-toolbar .student-status-select select{min-width:145px;padding-right:44px;background-position:right 14px center}
 .admin-main .content select,.student-modal select{padding-right:44px;background-position:right 14px center}
 .student-enrollment-status-select{min-width:118px;min-height:36px;padding:7px 42px 7px 10px!important;border:1px solid #cbd8df;border-radius:7px;background-color:#fff;background-position:right 12px center!important;color:#244b62;font:inherit;font-size:.78rem;font-weight:700}
+
+/* Preserve native horizontal table gestures and fit the visible mobile viewport. */
+.student-detail-floating .student-table-wrap{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.student-detail-floating .student-profile-identity,.student-detail-floating .student-info-grid strong{overflow-wrap:anywhere}
+@media(max-width:650px){
+ .student-detail-overlay{box-sizing:border-box;padding:10px;align-items:center;justify-content:center}
+ .student-detail-floating{box-sizing:border-box;width:100%;height:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);scrollbar-gutter:auto}
+ .student-detail-floating .student-detail-close{width:44px;height:44px}
+ .student-detail-floating .student-detail-tabs button,.student-detail-primary-actions button,.student-detail-primary-actions .student-certificate-link{min-height:44px}
+ .student-detail-floating .student-enrollment-status-select{min-height:44px}
+}

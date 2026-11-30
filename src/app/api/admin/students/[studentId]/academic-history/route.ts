@@ -45,6 +45,8 @@ export async function PATCH(request:Request,{params}:{params:Promise<{studentId:
     return NextResponse.json({error:"invalid_student_id"},{status:400});
   }
   const body=await request.json().catch(()=>null) as {gradeId?:unknown;gradeEnrollmentId?:unknown;enrollmentId?:unknown;enrollmentStatus?:unknown;score?:unknown;grade?:unknown;remarks?:unknown}|null;
+  const academicAccess=await access.supabase.rpc("mrpst_can_manage_academics");
+  if(academicAccess.error||academicAccess.data!==true)return NextResponse.json({error:"학사 변경 권한이 없습니다."},{status:403});
   const enrollmentId=typeof body?.enrollmentId==="string"?body.enrollmentId:"";
   if(enrollmentId){
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(enrollmentId)){
@@ -62,6 +64,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{studentId:
     if(!data)return NextResponse.json({error:"학생의 수강 기록을 찾을 수 없습니다."},{status:404});
     return NextResponse.json({data,error:null},{headers:{"Cache-Control":"no-store, max-age=0"}});
   }
+  if(!access.roles.some(role=>["super_admin","administrator","academic_officer"].includes(role)))return NextResponse.json({error:"성적 변경 권한이 없습니다."},{status:403});
   const gradeId=typeof body?.gradeId==="string"?body.gradeId:"";
   if(gradeId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(gradeId)){
     return NextResponse.json({error:"수정할 성적 기록을 찾을 수 없습니다."},{status:400});

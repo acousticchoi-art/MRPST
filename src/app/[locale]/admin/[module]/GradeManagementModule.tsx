@@ -188,7 +188,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   setSaving(true);setError("");setNotice("");
   try{
     if(!currentUserId)throw new Error("로그인 상태를 다시 확인해 주세요.");
-    const {data:saved,error}=await db.rpc("mrpst_save_course_scores",{p_term:termId,p_course:courseId,p_scores:changed.map(row=>({student_id:row.student_id,score:row.score}))});if(error)throw error;if(!saved||saved.length!==changed.length||saved.some(row=>!changed.some(expected=>expected.student_id===row.student_id&&expected.course_id===row.course_id&&expected.term_id===row.term_id&&expected.score===row.score)))throw new Error("일부 성적 저장 결과를 확인할 수 없습니다.");setNotice(englishUI?`Saved grades for ${changed.length} students.`:changed.length+"명의 성적을 저장했습니다.");setTermRefreshKey(value=>value+1);}
+    const {data:saved,error}=await db.rpc("mrpst_save_course_scores",{p_term:termId,p_course:courseId,p_scores:changed.map(row=>({student_id:row.student_id,score:row.score}))});if(error)throw error;if(!Array.isArray(saved)||saved.length!==changed.length||saved.some((row: {student_id:string;course_id:string;term_id:string;score:number})=>!changed.some(expected=>expected.student_id===row.student_id&&expected.course_id===row.course_id&&expected.term_id===row.term_id&&expected.score===row.score)))throw new Error("일부 성적 저장 결과를 확인할 수 없습니다.");setNotice(englishUI?`Saved grades for ${changed.length} students.`:changed.length+"명의 성적을 저장했습니다.");setTermRefreshKey(value=>value+1);}
   catch(err:any){setError(err?.message||"성적 저장에 실패했습니다.");}
   finally{setSaving(false);}
  };

@@ -44,7 +44,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{studentId:
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(studentId)){
     return NextResponse.json({error:"invalid_student_id"},{status:400});
   }
-  const body=await request.json().catch(()=>null) as {gradeId?:unknown;enrollmentId?:unknown;enrollmentStatus?:unknown;score?:unknown;grade?:unknown;remarks?:unknown}|null;
+  const body=await request.json().catch(()=>null) as {gradeId?:unknown;gradeEnrollmentId?:unknown;enrollmentId?:unknown;enrollmentStatus?:unknown;score?:unknown;grade?:unknown;remarks?:unknown}|null;
   const enrollmentId=typeof body?.enrollmentId==="string"?body.enrollmentId:"";
   if(enrollmentId){
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(enrollmentId)){
@@ -63,7 +63,7 @@ export async function PATCH(request:Request,{params}:{params:Promise<{studentId:
     return NextResponse.json({data,error:null},{headers:{"Cache-Control":"no-store, max-age=0"}});
   }
   const gradeId=typeof body?.gradeId==="string"?body.gradeId:"";
-  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(gradeId)){
+  if(gradeId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(gradeId)){
     return NextResponse.json({error:"수정할 성적 기록을 찾을 수 없습니다."},{status:400});
   }
   const score=body?.score===""||body?.score==null?null:Number(body.score);
@@ -72,6 +72,14 @@ export async function PATCH(request:Request,{params}:{params:Promise<{studentId:
   }
   const grade=typeof body?.grade==="string"?body.grade.trim().slice(0,20):"";
   const remarks=typeof body?.remarks==="string"?body.remarks.trim().slice(0,500):"";
+  if(!gradeId){
+    const enrollmentKey=typeof body?.gradeEnrollmentId==="string"?body.gradeEnrollmentId:"";
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(enrollmentKey)|| (score===null&&!grade))return NextResponse.json({error:"수강 기록과 점수 또는 성적을 입력해 주세요."},{status:400});
+    const {data,error}=await access.supabase.rpc("mrpst_create_student_grade",{p_enrollment:enrollmentKey,p_student:studentId,p_score:score,p_grade:grade||null,p_remarks:remarks||null});
+    if(error)return NextResponse.json({error:error.message},{status:error.code==="42501"?403:409});
+    if(!data)return NextResponse.json({error:"성적 저장 결과를 확인할 수 없습니다."},{status:409});
+    return NextResponse.json({data,error:null},{headers:{"Cache-Control":"no-store, max-age=0"}});
+  }
   const {data,error}=await access.supabase.from("academic_grades")
     .update({score,grade:grade||null,remarks:remarks||null,entered_by:access.user.id,updated_at:new Date().toISOString()})
     .eq("id",gradeId).eq("student_id",studentId)

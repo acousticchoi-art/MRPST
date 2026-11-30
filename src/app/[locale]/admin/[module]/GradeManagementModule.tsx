@@ -123,7 +123,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  ].filter(Boolean))).sort((a,b)=>(["First Year","Second Year","Third Year","Fourth Year"] as string[]).indexOf(a)-(["First Year","Second Year","Third Year","Fourth Year"] as string[]).indexOf(b)),[courses,students,departmentId,programCode]);
  useEffect(()=>{if(level&&!levels.includes(level))setLevel("");},[levels,level]);
  const visibleCourses=useMemo(()=>courses.filter(x=>(!departmentId||x.department_id===departmentId)&&(!level||normalizeAcademicYear(x.level)===level||x.level==="All Levels")),[courses,departmentId,level]);
- const entryCourses=useMemo(()=>visibleCourses.filter(x=>x.is_active),[visibleCourses]);
+ const entryCourses=useMemo(()=>visibleCourses.filter(x=>x.is_active||enrollments.some(e=>e.course_id===x.id&&e.term_id===termId&&e.enrollment_status!=="withdrawn")),[visibleCourses,enrollments,termId]);
  useEffect(()=>{if(!entryCourses.some(x=>x.id===courseId))setCourseId(entryCourses[0]?.id??"");},[entryCourses,courseId]);
  const entryFilterStudents=useMemo(()=>students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||normalizeAcademicYear(x.cohort)===level)),[students,programCode,level]);
  const lookupStudents=useMemo(()=>{
@@ -153,7 +153,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
     if(expectedProgram&&student.program_code!==expectedProgram)return false;
     if(selectedCourse.level&&selectedCourse.level!=="All Levels"&&normalizeAcademicYear(student.cohort)!==normalizeAcademicYear(selectedCourse.level))return false;
     const registration=enrollments.find(e=>e.student_id===student.id&&e.course_id===courseId&&e.term_id===termId);
-    return registration?.enrollment_status!=="withdrawn";
+    return registration?registration.enrollment_status!=="withdrawn":selectedCourse.is_active;
   });
  },[courseId,termId,entryStudents,entryCourses,departments,enrollments]);
  const currentCourse=entryCourses.find(x=>x.id===courseId);
@@ -188,17 +188,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   setSaving(true);setError("");setNotice("");
   try{
     if(!currentUserId)throw new Error("로그인 상태를 다시 확인해 주세요.");
-    // The grade form is independent of semester enrollment/completion. Create
-    // only the course registration rows needed for actually saved scores.
-    const missingRegistrations=changed.filter(row=>!enrollments.some(e=>e.student_id===row.student_id&&e.course_id===row.course_id&&e.term_id===row.term_id));
-    if(missingRegistrations.length){
-      const {data:registered,error:registrationError}=await db.from("academic_enrollments")
-        .insert(missingRegistrations.map(row=>({student_id:row.student_id,course_id:row.course_id,term_id:row.term_id,enrollment_status:"enrolled",created_by:currentUserId})))
-        .select("student_id,course_id,term_id");
-      if(registrationError)throw registrationError;
-      if(!registered||registered.length!==missingRegistrations.length)throw new Error("성적에 필요한 수강 기록을 확인할 수 없습니다.");
-    }
-    const {data:saved,error}=await db.from("academic_grades").upsert(changed,{onConflict:"student_id,course_id,term_id"}).select("student_id,course_id,term_id,score");if(error)throw error;if(!saved||saved.length!==changed.length||saved.some(row=>!changed.some(expected=>expected.student_id===row.student_id&&expected.course_id===row.course_id&&expected.term_id===row.term_id&&expected.score===row.score)))throw new Error("일부 성적 저장 결과를 확인할 수 없습니다.");setNotice(englishUI?`Saved grades for ${changed.length} students.`:changed.length+"명의 성적을 저장했습니다.");setTermRefreshKey(value=>value+1);}
+    const {data:saved,error}=await db.rpc("mrpst_save_course_scores",{p_term:termId,p_course:courseId,p_scores:changed.map(row=>({student_id:row.student_id,score:row.score}))});if(error)throw error;if(!saved||saved.length!==changed.length||saved.some(row=>!changed.some(expected=>expected.student_id===row.student_id&&expected.course_id===row.course_id&&expected.term_id===row.term_id&&expected.score===row.score)))throw new Error("일부 성적 저장 결과를 확인할 수 없습니다.");setNotice(englishUI?`Saved grades for ${changed.length} students.`:changed.length+"명의 성적을 저장했습니다.");setTermRefreshKey(value=>value+1);}
   catch(err:any){setError(err?.message||"성적 저장에 실패했습니다.");}
   finally{setSaving(false);}
  };

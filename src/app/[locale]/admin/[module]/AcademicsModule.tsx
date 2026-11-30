@@ -1,4 +1,5 @@
 "use client";
+import {readAdminJson} from "@/lib/admin-read";
 import {englishDisplay} from "@/lib/english-display";
 
 import AdminModuleHeading from "./AdminModuleHeading";
@@ -8,11 +9,12 @@ import {AdminFormActions,FormField,SearchSelect} from "./AdminUI";
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 import {allRows} from "@/lib/complete-rows";
 import dynamic from "next/dynamic";
-const GradeManagementModule=dynamic(()=>import("./GradeManagementModule"),{loading:()=>null});
-const EnrollmentAssignmentModule=dynamic(()=>import("./EnrollmentAssignmentModule"),{loading:()=>null});
+const GradeManagementModule=dynamic(()=>import("./GradeManagementModule"),{loading:()=> <AcademicModuleLoading/>});
+const EnrollmentAssignmentModule=dynamic(()=>import("./EnrollmentAssignmentModule"),{loading:()=> <AcademicModuleLoading/>});
 import {usePathname} from "next/navigation";
-const TimetableBuilder=dynamic(()=>import("./TimetableBuilder"),{loading:()=>null});
-const ScheduleCalendar=dynamic(()=>import("./ScheduleCalendar"),{loading:()=>null});
+const TimetableBuilder=dynamic(()=>import("./TimetableBuilder"),{loading:()=> <AcademicModuleLoading/>});
+const ScheduleCalendar=dynamic(()=>import("./ScheduleCalendar"),{loading:()=> <AcademicModuleLoading/>});
+function AcademicModuleLoading(){const path=usePathname();return <p className="academics-alert" role="status">{path.startsWith("/my/")?"ဖွင့်နေပါသည်…":path.startsWith("/en/")?"Loading…":"불러오는 중…"}</p>;}
 type Row={id:string;[key:string]:any};
 const yearNow=new Date().getFullYear();
 const blankTerm={term_code:"",name:"",academic_year:String(yearNow),start_date:"",end_date:"",status:"planned"};
@@ -27,9 +29,8 @@ export default function AcademicsModule(){
  const [tab,setTab]=useState("overview"),[selectedTerm,setSelectedTerm]=useState(""),[search,setSearch]=useState(""),[courseDepartmentFilter,setCourseDepartmentFilter]=useState(""),[courseKindFilter,setCourseKindFilter]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[modal,setModal]=useState(""),[canManage,setCanManage]=useState(false),[editingEntityId,setEditingEntityId]=useState(""),[editingSyllabusId,setEditingSyllabusId]=useState(""),[printingSyllabus,setPrintingSyllabus]=useState<Row|null>(null),[instructorForm,setInstructorForm]=useState<any>({full_name:"",department_id:"",title:"",email:"",phone:"",employment_type:"full_time",notes:"",is_active:true}),[assignmentForm,setAssignmentForm]=useState<any>({term_id:"",course_id:"",instructor_id:"",weekly_hours:"3",assignment_role:"primary",notes:""}),[editingAssignmentId,setEditingAssignmentId]=useState(""),[academicRecordsRefreshKey,setAcademicRecordsRefreshKey]=useState(0);
  const [term,setTerm]=useState<any>(blankTerm),[course,setCourse]=useState<any>(blankCourse),[grade,setGrade]=useState<any>({student_id:"",course_id:"",term_id:"",score:"",grade:"",remarks:""}),[syllabus,setSyllabus]=useState<any>({course_id:"",term_id:"",instructor:"",objectives:"",learning_outcomes:"",teaching_methods:"",textbooks:"",assessment_methods:"",weekly_text:""});
  const load=useCallback(async()=>{setLoading(true);setError("");try{
- const response=await fetch("/api/admin/data/academics",{cache:"no-store",credentials:"same-origin",headers:{Accept:"application/json"}});
  const invalidResponse=englishUI?"Invalid server response. Please try again.":locale==="my"?"ဆာဗာမှ အချက်အလက် မှန်ကန်စွာ မရရှိပါ။ ထပ်မံကြိုးစားပါ။":"서버 응답이 올바르지 않습니다. 다시 시도해 주세요.";
- const data=await response.json().catch(()=>{throw new Error(invalidResponse);});
+ const {response,data}=await readAdminJson("/api/admin/data/academics",locale==="en"?"The connection timed out. Check your internet and try again.":locale==="my"?"အင်တာနက် ချိတ်ဆက်မှု အချိန်ကုန်သွားပါသည်။ ပြန်လည်ကြိုးစားပါ။":"인터넷 연결 시간이 초과되었습니다. 연결 상태를 확인하고 다시 시도해 주세요.",invalidResponse);
  if(!response.ok)throw new Error(data?.error||(englishUI?`Unable to load academic data (HTTP ${response.status})`:locale==="my"?`ပညာရေးဒေတာကို မရယူနိုင်ပါ (HTTP ${response.status})`:`학사 데이터 조회 실패 (HTTP ${response.status})`));
  const keys=["terms","courses","departments","students","enrol","grades","syllabi","instructors","teachingAssignments","timetableEntries","timetableEvents"];
  const errors=keys.map(key=>data?.[key]?.error).filter(Boolean);if(errors.length)throw new Error(errors.join(" · "));if(!keys.every(key=>Array.isArray(data?.[key]?.data)))throw new Error(invalidResponse);

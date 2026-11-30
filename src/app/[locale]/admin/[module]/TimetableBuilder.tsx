@@ -5,6 +5,7 @@ import {useCallback,useEffect,useMemo,useState} from "react";
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 import {SearchSelect} from "./AdminUI";
 import {usePathname} from "next/navigation";
+import {academicYearLabel} from "@/lib/academic-year";
 
 type Row={id:string;[key:string]:any};
 const days=[{value:1,label:"MON"},{value:2,label:"TUE"},{value:3,label:"WED"},{value:4,label:"THU"},{value:5,label:"FRI"},{value:6,label:"SAT"}];
@@ -29,31 +30,34 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
  const [form,setForm]=useState<any>(blankCourse),[modal,setModal]=useState(false),[copyFrom,setCopyFrom]=useState("");
  const [dragged,setDragged]=useState<{entry:Row;type:"course"|"event"}|null>(null),[undoAction,setUndoAction]=useState<{entry:Row;type:"course"|"event"}|null>(null);
 
- const load=useCallback(async()=>{
+ const loadMetadata=useCallback(async()=>{
   if(!db){setLoading(false);return;} setLoading(true);setError("");
   const [t,d,c,i]=await Promise.all([
-   db.from("academic_terms").select("*").order("academic_year",{ascending:false}).order("term_code",{ascending:false}),
-   db.from("departments").select("*").eq("is_active",true).order("code"),
-   db.from("academic_courses").select("*").eq("is_active",true).order("course_code"),
-   db.from("academic_instructors").select("*").eq("is_active",true).order("full_name")
+   db.from("academic_terms").select("id,term_code,name,academic_year,status").order("academic_year",{ascending:false}).order("term_code",{ascending:false}),
+   db.from("departments").select("id,code,name_en,name_ko,name_my").eq("is_active",true).order("code"),
+   db.from("academic_courses").select("id,course_code,title,title_my,department_id,department,course_kind,level").eq("is_active",true).order("course_code"),
+   db.from("academic_instructors").select("id,full_name,title").eq("is_active",true).order("full_name")
   ]);
   const errs=[t.error,d.error,c.error,i.error].filter(Boolean).map(x=>x!.message);
   if(errs.length){setError(errs.join(" · "));setLoading(false);return;}
   setTerms(t.data||[]);setDepartments(d.data||[]);setCourses(c.data||[]);setInstructors(i.data||[]);
-  const nextTerm=termId||(t.data||[]).find(x=>x.term_code==="2026-2027-1")?.id||(t.data||[]).find(x=>x.status==="active")?.id||(t.data||[])[0]?.id||"";
-  const nextDept=departmentId||(d.data||[]).find(x=>x.code==="ECE")?.id||(d.data||[])[0]?.id||"";
+  const nextTerm=(t.data||[]).find(x=>x.status==="active")?.id||(t.data||[])[0]?.id||"";
+  const nextDept=(d.data||[]).find(x=>x.code==="ECE")?.id||(d.data||[])[0]?.id||"";
   setTermId(nextTerm);setDepartmentId(nextDept);
-  if(nextTerm&&nextDept){
-   const [a,b]=await Promise.all([
-    db.from("academic_timetable_entries").select("*").eq("term_id",nextTerm).eq("department_id",nextDept).eq("is_active",true).order("day_of_week").order("start_time").order("display_order"),
-    db.from("academic_timetable_events").select("*").eq("term_id",nextTerm).eq("department_id",nextDept).order("day_of_week").order("start_time").order("display_order")
-   ]);
-   if(a.error||b.error)setError([a.error?.message,b.error?.message].filter(Boolean).join(" · "));
-   setEntries(a.data||[]);setEvents(b.data||[]);
-  }else{setEntries([]);setEvents([]);}
-  setLoading(false);
+   setLoading(false);
+  },[db]);
+ const loadSchedule=useCallback(async()=>{
+  if(!db||!termId||!departmentId){setEntries([]);setEvents([]);return;}
+  setLoading(true);setError("");
+  const [a,b]=await Promise.all([
+   db.from("academic_timetable_entries").select("id,term_id,department_id,course_id,instructor_id,day_of_week,start_time,end_time,class_group,display_order,room,notes,is_active").eq("term_id",termId).eq("department_id",departmentId).eq("is_active",true).order("day_of_week").order("start_time").order("display_order"),
+   db.from("academic_timetable_events").select("id,term_id,department_id,title,day_of_week,start_time,end_time,notes,display_order").eq("term_id",termId).eq("department_id",departmentId).order("day_of_week").order("start_time").order("display_order")
+  ]);
+  if(a.error||b.error)setError([a.error?.message,b.error?.message].filter(Boolean).join(" · "));
+  setEntries(a.data||[]);setEvents(b.data||[]);setLoading(false);
  },[db,termId,departmentId]);
- useEffect(()=>{void load();},[load]);
+ useEffect(()=>{void loadMetadata();},[loadMetadata]);
+ useEffect(()=>{void loadSchedule();},[loadSchedule]);
  const selectedTerm=terms.find(x=>x.id===termId),selectedDepartment=departments.find(x=>x.id===departmentId);
  const deptCourses=courses.filter(x=>x.course_kind==="general"||x.department_id===departmentId||(x.department==="Theology"&&selectedDepartment?.code==="THEOLOGY")||(x.department==="Early Childhood Education"&&selectedDepartment?.code==="ECE"));
  const instructorLabel=(id:string)=>instructors.find(x=>x.id===id)?.full_name||"";
@@ -102,13 +106,13 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
    }
    if(result.error)throw result.error;
    if(!result.data?.id||(editing&&result.data.id!==editing))throw new Error("저장된 시간표 항목을 확인할 수 없습니다.");
-   setModal(false);setNotice(editing?"시간표 항목을 수정했습니다.":"시간표 항목을 등록했습니다.");await load();
+    setModal(false);setNotice(editing?"시간표 항목을 수정했습니다.":"시간표 항목을 등록했습니다.");await loadSchedule();
   }catch(e:any){setError(e.message||"저장하지 못했습니다.");}finally{setSaving(false);}
  };
  const remove=async(id:string,type:"course"|"event")=>{
   if(!db||!mutationsEnabled){setNotice((englishUI?"Academic data changes are available only after the development database is separated and the feature enabled.":"학사 데이터 변경은 개발 DB 분리 및 기능 활성화 후 사용할 수 있습니다."));return;}if(!window.confirm(englishUI?"Delete this item?":locale==="my"?"ဤအချက်အလက်ကို ဖျက်မလား။":"이 항목을 삭제할까요?"))return;
   const {data:deleted,error:e}=await db.from(type==="event"?"academic_timetable_events":"academic_timetable_entries").delete().eq("id",id).select("id").maybeSingle();
-  if(e)setError(e.message);else if(!deleted?.id||deleted.id!==id)setError((englishUI?"Unable to verify deleted timetable entry.":"삭제된 시간표 항목을 확인할 수 없습니다."));else{setNotice((englishUI?"Item deleted.":"항목을 삭제했습니다."));await load();}
+  if(e)setError(e.message);else if(!deleted?.id||deleted.id!==id)setError((englishUI?"Unable to verify deleted timetable entry.":"삭제된 시간표 항목을 확인할 수 없습니다."));else{setNotice((englishUI?"Item deleted.":"항목을 삭제했습니다."));await loadSchedule();}
  };
  const moveEntry=async(targetDay:number,targetStart:string,targetEnd:string)=>{
   if(!db||!dragged||!mutationsEnabled)return;
@@ -124,12 +128,12 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
    const {data:updated,error:moveError}=await db.from(table).update({day_of_week:targetDay,start_time:targetStart,end_time:targetEnd}).eq("id",original.id).select("id,day_of_week,start_time,end_time").single();
    if(moveError)throw moveError;
    if(!updated||updated.id!==original.id)throw new Error("시간표 이동 결과를 확인할 수 없습니다.");
-   setUndoAction({entry:original,type:dragged.type});setNotice((englishUI?"Timetable entry moved. Select Undo if this was a mistake.":"시간표를 옮겼습니다. 실수였다면 ‘작업 취소’를 누르세요."));await load();
+   setUndoAction({entry:original,type:dragged.type});setNotice((englishUI?"Timetable entry moved. Select Undo if this was a mistake.":"시간표를 옮겼습니다. 실수였다면 ‘작업 취소’를 누르세요."));await loadSchedule();
   }catch(e:any){setError(e.message||"시간표를 옮기지 못했습니다.");}finally{setDragged(null);setSaving(false);}
  };
  const undoLastAction=async()=>{
   if(!db||!undoAction||!mutationsEnabled)return;setSaving(true);setError("");
-  try{const table=undoAction.type==="course"?"academic_timetable_entries":"academic_timetable_events";const original=undoAction.entry;const {data:restored,error:undoError}=await db.from(table).update({day_of_week:original.day_of_week,start_time:original.start_time,end_time:original.end_time}).eq("id",original.id).select("id").single();if(undoError)throw undoError;if(restored?.id!==original.id)throw new Error("되돌린 시간표 항목을 확인할 수 없습니다.");setUndoAction(null);setNotice((englishUI?"The last timetable move was undone.":"직전 시간표 이동을 되돌렸습니다."));await load();}catch(e:any){setError(e.message||"작업을 되돌리지 못했습니다.");}finally{setSaving(false);}
+  try{const table=undoAction.type==="course"?"academic_timetable_entries":"academic_timetable_events";const original=undoAction.entry;const {data:restored,error:undoError}=await db.from(table).update({day_of_week:original.day_of_week,start_time:original.start_time,end_time:original.end_time}).eq("id",original.id).select("id").single();if(undoError)throw undoError;if(restored?.id!==original.id)throw new Error("되돌린 시간표 항목을 확인할 수 없습니다.");setUndoAction(null);setNotice((englishUI?"The last timetable move was undone.":"직전 시간표 이동을 되돌렸습니다."));await loadSchedule();}catch(e:any){setError(e.message||"작업을 되돌리지 못했습니다.");}finally{setSaving(false);}
  };
  const copySchedule=async()=>{
   if(!db||!mutationsEnabled){setNotice((englishUI?"Academic data changes are available only after the development database is separated and the feature enabled.":"학사 데이터 변경은 개발 DB 분리 및 기능 활성화 후 사용할 수 있습니다."));return;}if(!copyFrom||copyFrom===termId)return;
@@ -174,7 +178,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
    }
    if(courseRows.length){const {data:savedCourses,error:e}=await db.from("academic_timetable_entries").insert(courseRows).select("id");if(e)throw e;if((savedCourses||[]).length!==courseRows.length)throw new Error("복사한 강의 시간표 저장 개수가 일치하지 않습니다.");}
    if(eventRows.length){const {data:savedEvents,error:e}=await db.from("academic_timetable_events").insert(eventRows).select("id");if(e)throw e;if((savedEvents||[]).length!==eventRows.length)throw new Error("복사한 공통 일정 저장 개수가 일치하지 않습니다.");}
-   setNotice((englishUI?"Previous semester's timetable copied. Edit it to suit the new semester.":"이전 학기 시간표 복사가 완료되었습니다. 새 학기 일정에 맞게 자유롭게 수정하세요."));await load();
+   setNotice((englishUI?"Previous semester's timetable copied. Edit it to suit the new semester.":"이전 학기 시간표 복사가 완료되었습니다. 새 학기 일정에 맞게 자유롭게 수정하세요."));await loadSchedule();
   }catch(e:any){setError(e.message||"시간표 복사에 실패했습니다.");}finally{setSaving(false);}
  };
  return <div className="timetable-workspace">
@@ -191,7 +195,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
       const dayEvents=events.filter(x=>x.day_of_week===d.value&&time(x.start_time)===slot.start&&time(x.end_time)===slot.end);
       return <td key={d.value} className="timetable-drop-zone" onClick={()=>canManage&&mutationsEnabled&&!dragged&&startEdit({day_of_week:d.value,start_time:slot.start,end_time:slot.end},"course")} onDragOver={e=>{if(canManage&&mutationsEnabled)e.preventDefault();}} onDrop={e=>{e.preventDefault();void moveEntry(d.value,slot.start,slot.end);}}>
        {dayEvents.map((x:Row)=><article className="timetable-event" key={x.id} draggable={canManage&&mutationsEnabled} onDragStart={e=>{e.stopPropagation();setDragged({entry:x,type:"event"});}} onClick={e=>{e.stopPropagation();startEdit(x,"event");}}><strong>{x.title}</strong>{x.notes&&<small>{x.notes}</small>}{canManage&&<div className="timetable-entry-actions"><button onClick={e=>{e.stopPropagation();startEdit(x,"event");}}>{(englishUI?"Edit":"수정")}</button><button onClick={e=>{e.stopPropagation();void remove(x.id,"event");}}>{(englishUI?"Delete":"삭제")}</button></div>}</article>)}
-       {items.map((x:Row)=><article className={"timetable-course "+(x.display_order%2?"blue":"pink")} key={x.id} draggable={canManage&&mutationsEnabled} onDragStart={e=>{e.stopPropagation();setDragged({entry:x,type:"course"});}} onClick={e=>{e.stopPropagation();startEdit(x,"course");}}><strong>{courseLabel(x.course_id)}</strong><span>{instructorLabel(x.instructor_id)||"Self Study"}</span>{x.class_group&&<small>{x.class_group}</small>}{x.room&&<small>{x.room}</small>}{canManage&&<div className="timetable-entry-actions"><button onClick={e=>{e.stopPropagation();startEdit(x,"course");}}>{(englishUI?"Edit":"수정")}</button><button onClick={e=>{e.stopPropagation();void remove(x.id,"course");}}>{(englishUI?"Delete":"삭제")}</button></div>}</article>)}
+       {items.map((x:Row)=><article className={"timetable-course "+(x.display_order%2?"blue":"pink")} key={x.id} draggable={canManage&&mutationsEnabled} onDragStart={e=>{e.stopPropagation();setDragged({entry:x,type:"course"});}} onClick={e=>{e.stopPropagation();startEdit(x,"course");}}><strong>{courseLabel(x.course_id)}</strong><span>{instructorLabel(x.instructor_id)||"Self Study"}</span>{x.class_group&&<small>{academicYearLabel(x.class_group,locale)}</small>}{x.room&&<small>{x.room}</small>}{canManage&&<div className="timetable-entry-actions"><button onClick={e=>{e.stopPropagation();startEdit(x,"course");}}>{(englishUI?"Edit":"수정")}</button><button onClick={e=>{e.stopPropagation();void remove(x.id,"course");}}>{(englishUI?"Delete":"삭제")}</button></div>}</article>)}
       </td>;
     })}</tr>)}
    </tbody></table></div>}

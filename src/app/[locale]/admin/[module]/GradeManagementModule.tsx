@@ -7,6 +7,7 @@ import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 import {SearchSelect} from "./AdminUI";
 import {usePathname} from "next/navigation";
 import styles from "./GradeManagementModule.module.css";
+import {academicYearLabel,normalizeAcademicYear} from "@/lib/academic-year";
 
 type Department={id:string;code:string;name_en:string;name_ko:string|null;name_my:string|null};
 type Term={id:string;term_code:string;name:string;academic_year:number;status:string};
@@ -52,15 +53,16 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   if(!db){setLoading(false);return;}
   setLoading(true);setError("");
   try{
-   const {data:{user}}=await db.auth.getUser();
-   if(!user){setCurrentUserId("");setError((englishUI?"Login required.":"로그인이 필요합니다."));setLoading(false);return;}
-   setCurrentUserId(user.id);
-   const [d,t,s,c]=await Promise.all([
+   const [auth,d,t,s,c]=await Promise.all([
+    db.auth.getUser(),
     db.from("departments").select("id,code,name_en,name_ko,name_my").eq("is_active",true).order("code"),
     db.from("academic_terms").select("id,term_code,name,academic_year,status").order("academic_year",{ascending:false}).order("term_code",{ascending:false}),
     db.from("students").select("id,student_number,full_name,program_code,cohort,student_status").order("full_name"),
     db.from("academic_courses").select("id,course_code,title,title_my,department_id,level,is_active").order("course_code")
    ]);
+   const user=auth.data.user;
+   if(auth.error||!user){setCurrentUserId("");setError((englishUI?"Login required.":"로그인이 필요합니다."));setLoading(false);return;}
+   setCurrentUserId(user.id);
    const errors=[d.error,t.error,s.error,c.error].filter(Boolean).map((x:any)=>typeof x==="string"?x:x.message);
    if(errors.length)throw new Error(errors.join(" · "));
    const nextTerms=(t.data??[]) as Term[];
@@ -117,15 +119,15 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const department=departments.find(x=>x.id===departmentId);
  const programCode=departmentId?(department?.code?.toUpperCase().includes("ECE")?"ece":"theology"):null;
  const levels=useMemo(()=>Array.from(new Set([
-  ...courses.filter(x=>!departmentId||x.department_id===departmentId).map(x=>x.level),
-  ...students.filter(x=>!programCode||x.program_code===programCode).map(x=>x.cohort)
- ].filter((x):x is string=>Boolean(x)))).sort((a,b)=>a.localeCompare(b)),[courses,students,departmentId,programCode]);
+  ...courses.filter(x=>!departmentId||x.department_id===departmentId).map(x=>normalizeAcademicYear(x.level)),
+  ...students.filter(x=>!programCode||x.program_code===programCode).map(x=>normalizeAcademicYear(x.cohort))
+ ].filter(Boolean))).sort((a,b)=>(["First Year","Second Year","Third Year","Fourth Year"] as string[]).indexOf(a)-(["First Year","Second Year","Third Year","Fourth Year"] as string[]).indexOf(b)),[courses,students,departmentId,programCode]);
  useEffect(()=>{if(level&&!levels.includes(level))setLevel("");},[levels,level]);
- const visibleCourses=useMemo(()=>courses.filter(x=>(!departmentId||x.department_id===departmentId)&&(!level||x.level===level||x.level==="All Levels")),[courses,departmentId,level]);
+ const visibleCourses=useMemo(()=>courses.filter(x=>(!departmentId||x.department_id===departmentId)&&(!level||normalizeAcademicYear(x.level)===level||x.level==="All Levels")),[courses,departmentId,level]);
  const entryCourses=useMemo(()=>visibleCourses.filter(x=>x.is_active),[visibleCourses]);
  useEffect(()=>{if(!entryCourses.some(x=>x.id===courseId))setCourseId(entryCourses[0]?.id??"");},[entryCourses,courseId]);
- const entryFilterStudents=useMemo(()=>students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||x.cohort===level)),[students,programCode,level]);
- const lookupStudents=useMemo(()=>appliedLookup?students.filter(x=>(!appliedLookup.programCode||x.program_code===appliedLookup.programCode)&&(!appliedLookup.level||x.cohort===appliedLookup.level)&&(!appliedLookup.search||x.full_name.toLowerCase().includes(appliedLookup.search)||x.student_number.toLowerCase().includes(appliedLookup.search))).sort((a,b)=>Number.isFinite(Number(a.student_number))&&Number.isFinite(Number(b.student_number))?Number(a.student_number)-Number(b.student_number):a.student_number.localeCompare(b.student_number)):[],[students,appliedLookup]);
+ const entryFilterStudents=useMemo(()=>students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||normalizeAcademicYear(x.cohort)===level)),[students,programCode,level]);
+ const lookupStudents=useMemo(()=>appliedLookup?students.filter(x=>(!appliedLookup.programCode||x.program_code===appliedLookup.programCode)&&(!appliedLookup.level||normalizeAcademicYear(x.cohort)===appliedLookup.level)&&(!appliedLookup.search||x.full_name.toLowerCase().includes(appliedLookup.search)||x.student_number.toLowerCase().includes(appliedLookup.search))).sort((a,b)=>Number.isFinite(Number(a.student_number))&&Number.isFinite(Number(b.student_number))?Number(a.student_number)-Number(b.student_number):a.student_number.localeCompare(b.student_number)):[],[students,appliedLookup]);
  const visibleStudents=tab==="lookup"?lookupStudents:entryFilterStudents;
  const termGrades=useMemo(()=>termId==="all"?grades:grades.filter(x=>x.term_id===termId),[grades,termId]);
  const gradeByKey=useMemo(()=>new Map(termGrades.map(x=>[gradeKey(x.student_id,x.course_id,x.term_id),x])),[termGrades]);
@@ -147,7 +149,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   const expectedProgram=courseDepartment?.code?.toLowerCase()==="ece"?"ece":courseDepartment?.code?.toLowerCase()==="theology"?"theology":null;
   return entryStudents.filter(student=>{
     if(expectedProgram&&student.program_code!==expectedProgram)return false;
-    if(selectedCourse.level&&selectedCourse.level!=="All Levels"&&student.cohort!==selectedCourse.level)return false;
+    if(selectedCourse.level&&selectedCourse.level!=="All Levels"&&normalizeAcademicYear(student.cohort)!==normalizeAcademicYear(selectedCourse.level))return false;
     const registration=enrollments.find(e=>e.student_id===student.id&&e.course_id===courseId&&e.term_id===termId);
     return registration?.enrollment_status!=="withdrawn";
   });
@@ -259,7 +261,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   <div className={styles.filters}>
    <label>{(englishUI?"1. Select semester":"1. 학기 선택")}<select value={termId} onChange={e=>{const next=e.target.value;setTermId(next);setAppliedLookup(null);setSelectedStudentId("");if(next==="all")setTab("lookup");else onTermChange?.(next);}}><option value="">{(englishUI?"Select semester":"학기 선택")}</option><option value="all">{englishUI?"All terms (complete grade history)":"전체 학기 (전체 성적)"}</option>{terms.map(x=><option key={x.id} value={x.id}>{x.name} ({x.academic_year})</option>)}</select></label>
    <label>{(englishUI?"2. Select department":"2. 학과 선택")}<select value={departmentId} onChange={e=>{setDepartmentId(e.target.value);setAppliedLookup(null);setSelectedStudentId("");}}><option value="">{englishUI?"All departments":"전체 학과"}</option>{departments.map(x=><option key={x.id} value={x.id}>{locale==="en"?(x.name_en||x.name_ko||x.code):locale==="my"?(x.name_my||x.name_en||x.name_ko||x.code):(x.name_ko||x.name_en||x.code)}</option>)}</select></label>
-   <label>{(englishUI?"3. Select year":"3. 학년 선택")}<select value={level} onChange={e=>{setLevel(e.target.value);setAppliedLookup(null);setSelectedStudentId("");}}><option value="">{(englishUI?"All years":"전체 학년")}</option>{levels.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+   <label>{(englishUI?"3. Select year":"3. 학년 선택")}<select value={level} onChange={e=>{setLevel(e.target.value);setAppliedLookup(null);setSelectedStudentId("");}}><option value="">{(englishUI?"All years":"전체 학년")}</option>{levels.map(x=><option key={x} value={x}>{academicYearLabel(x,locale)}</option>)}</select></label>
   </div>
   <div className={styles.stats}>
    <article><span>{(englishUI?"Student":"학생")}</span><strong>{stats.students}</strong></article>

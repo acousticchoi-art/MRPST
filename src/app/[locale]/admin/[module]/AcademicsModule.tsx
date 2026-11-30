@@ -8,6 +8,7 @@ import {AdminFormActions,FormField,SearchSelect} from "./AdminUI";
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 import {allRows} from "@/lib/complete-rows";
 import GradeManagementModule from "./GradeManagementModule";
+import EnrollmentAssignmentModule from "./EnrollmentAssignmentModule";
 import {usePathname} from "next/navigation";
 import TimetableBuilder from "./TimetableBuilder";
 import ScheduleCalendar from "./ScheduleCalendar";
@@ -83,14 +84,16 @@ export default function AcademicsModule(){
  const workflowSteps=[
   {tab:"terms",step:"1",title:"학기·과목 준비",description:"학기와 과목을 등록합니다."},
   {tab:"assignments",step:"2",title:"수업 준비",description:"담당 교수와 시간표를 설정합니다."},
-  {tab:"grades",step:"3",title:"성적 입력·확인",description:"학생별 과목 점수를 바로 입력하고 저장합니다."}
+  {tab:"enrollment",step:"3",title:locale==="en"?"Course enrollment":locale==="my"?"ဘာသာရပ် စာရင်းသွင်းခြင်း":"수강 배정",description:locale==="en"?"Assign courses and manage recovery.":locale==="my"?"ဘာသာရပ် သတ်မှတ်ခြင်းနှင့် ပြန်လည်ရယူခြင်း":"시간표 기준 수강 배정과 복구를 관리합니다."},
+  {tab:"grades",step:"4",title:"성적 입력·확인",description:"학생별 과목 점수를 바로 입력하고 저장합니다."}
  ];
  const sections=[
   {key:"overview",label:"시작하기",tabs:[["overview","업무 순서"]]},
   {key:"foundation",label:"1. 학기·과목",tabs:[["terms","학기 관리"],["courses","과목 관리"]]},
   {key:"teaching",label:"2. 수업 준비",tabs:[["instructors","교수 등록"],["assignments","수업 담당"],["schedule","수업 시간표"],["syllabi","강의계획서"]]},
- {key:"students",label:"3. 성적 관리",tabs:[["grades","점수 입력·확인"]]},
-  {key:"calendar",label:"4. 일정",tabs:[["calendar","학사 일정"]]}
+ {key:"enrollment",label:locale==="en"?"3. Course enrollment":locale==="my"?"3. ဘာသာရပ် စာရင်းသွင်းခြင်း":"3. 수강 배정",tabs:[["enrollment","수강 배정"]]},
+ {key:"students",label:locale==="en"?"4. Grade management":locale==="my"?"4. ရမှတ် စီမံခြင်း":"4. 성적 관리",tabs:[["grades","점수 입력·확인"]]},
+  {key:"calendar",label:locale==="en"?"5. Schedule":locale==="my"?"5. အချိန်ဇယား":"5. 일정",tabs:[["calendar","학사 일정"]]}
  ];
  const activeSection=sections.find(section=>section.tabs.some(([key])=>key===tab))||sections[0];
  return <div className="academics-workspace"><div className="academics-heading"><div><AdminModuleHeading moduleKey="academics"/></div>{canManage&&mutationsEnabled&&tab==="overview"&&<button className="academics-primary" onClick={()=>setTab("grades")}>{(englishUI?"Enter grades":"점수 입력하기")}</button>}{!loading&&!canManage&&mutationsEnabled&&<span className="academics-readonly-note">{(englishUI?"Read-only access":"조회 전용 권한")}</span>}</div>
@@ -99,6 +102,7 @@ export default function AcademicsModule(){
  <div className="academics-tabs" aria-label={(englishUI?"Academic workflow stages":"학사 업무 단계")}>{sections.map(section=><button key={section.key} className={activeSection.key===section.key?"active":""} onClick={()=>{setTab(section.tabs[0][0]);setSearch("");}}>{englishUI?englishDisplay(section.label):section.label}</button>)}</div>
  {activeSection.tabs.length>1&&<div className="academics-tabs academics-subtabs" aria-label={englishUI?englishDisplay(activeSection.label)+" submenu":activeSection.label+" 하위 메뉴"}>{activeSection.tabs.map(([key,label])=><button key={key} className={tab===key?"active":""} onClick={()=>{setTab(key);setSearch("");}}>{englishUI?englishDisplay(label):label}</button>)}</div>}
  {tab==="calendar"&&<ScheduleCalendar canManage={canManage} locale={locale}/>}
+ {tab==="enrollment"&&<EnrollmentAssignmentModule locale={locale} terms={terms} courses={courses} departments={departments} termId={selectedTerm} onTermChange={setSelectedTerm} canManage={canManage} mutationsEnabled={mutationsEnabled} onChanged={()=>setAcademicRecordsRefreshKey(x=>x+1)}/>}
 
  {!mutationsEnabled&&<div className="academics-alert">{(englishUI?"Academic data changes are locked until the development database is separated and safety verified. Currently read-only.":"학사 데이터 변경 기능은 개발 DB 분리 및 안전성 검증 전까지 잠겨 있습니다. 현재는 조회만 가능합니다.")}</div>}
  {tab==="overview"&&<div className="academics-overview"><section className="academics-panel academics-workflow"><div><h3>{(englishUI?"Academic workflow":"학사 업무 순서")}</h3><p>{(englishUI?"Follow these steps to manage the process from opening classes to confirming grades.":"아래 순서대로 진행하면 수업 개설부터 성적 확정까지 관리할 수 있습니다.")}</p></div><div className="academics-workflow-steps">{workflowSteps.map(item=><button key={item.tab} onClick={()=>{setTab(item.tab);setSearch("");}}><b>{item.step}</b><span><strong>{englishUI?englishDisplay(item.title):item.title}</strong><small>{englishUI?englishDisplay(item.description):item.description}</small></span><i>→</i></button>)}</div></section><section className="academics-panel"><h3>{(englishUI?"Current preparation status":"현재 준비 상태")}</h3><div className="academics-row"><div><strong>{(englishUI?"Enrollment for selected semester":"선택 학기 수강 등록")}</strong><small>{termName(selectedTerm)}{englishUI?" · Based on enrollments":" · 등록 기준"}</small></div><span>{termEnrol.length}{englishUI?"":"명/건"}</span></div><div className="academics-row"><div><strong>{(englishUI?"Courses without instructor assignments":"교수 배정 미완료 과목")}</strong><small>{(englishUI?"Active courses assigned in the selected semester":"활성 과목 중 선택 학기 배정 여부")}</small></div><span>{courses.filter(x=>x.is_active&&!teachingAssignments.some(a=>a.term_id===selectedTerm&&a.course_id===x.id)).length}{(englishUI?"":"개")}</span></div><div className="academics-row"><div><strong>{(englishUI?"Syllabi not registered":"강의계획서 미등록")}</strong><small>{(englishUI?"Based on courses assigned in the selected semester":"선택 학기 배정 과목 기준")}</small></div><span>{missingSyllabusCourseCount}{(englishUI?"":"개")}</span></div><div className="academics-row"><div><strong>{(englishUI?"Enrollments with missing grades":"성적 미입력 수강 건")}</strong><small>{(englishUI?"Compare actual enrollments with grade records":"실제 수강 등록과 성적 기록 비교")}</small></div><span>{termEnrol.filter(e=>["enrolled","completed"].includes(e.enrollment_status)&&!grades.some(g=>g.term_id===selectedTerm&&g.student_id===e.student_id&&g.course_id===e.course_id&&g.score!==null&&g.score!==undefined)).length}{(englishUI?"":"건")}</span></div></section><section className="academics-panel"><h3>{(englishUI?"Latest semester":"최근 학기")}</h3>{terms.slice(0,6).map(x=><div className="academics-row" key={x.id}><div><strong>{x.name}</strong><small>{x.academic_year} · {x.start_date||(englishUI?"Start date not set":"시작일 미정")} ~ {x.end_date||(englishUI?"End date not set":"종료일 미정")}</small></div><span>{((englishUI?{planned:"Scheduled",active:"In progress",completed:"Completed"}:{planned:"예정",active:"진행 중",completed:"종료"}) as any)[x.status]||x.status}</span></div>)}{!loading&&!terms.length&&<Empty>{(englishUI?"No registered semesters.":"등록된 학기가 없습니다.")}</Empty>}</section></div>}

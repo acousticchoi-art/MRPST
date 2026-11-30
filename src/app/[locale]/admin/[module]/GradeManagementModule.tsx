@@ -78,6 +78,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  useEffect(()=>{if(!termId&&terms.length){const nextId=(terms.find(x=>x.status==="active")??terms[0]).id;setTermId(nextId);onTermChange?.(nextId);}},[termId,terms,onTermChange]);
  useEffect(()=>{
   let active=true;
+  setGrades([]);setEnrollments([]);
   if(!db||!termId||termId==="all"){setGrades([]);setEnrollments([]);setTermLoading(false);return;}
   const loadSelectedTerm=async()=>{
    setTermLoading(true);setError("");
@@ -97,7 +98,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  },[db,termId,termRefreshKey]);
  useEffect(()=>{
   let active=true;
-  if(!db||termId!=="all"||!selectedStudentId){setHistoryLoading(false);return;}
+  if(!db||termId!=="all"||!selectedStudentId){if(termId==="all"){setGrades([]);setEnrollments([]);}setHistoryLoading(false);return;}
   const loadStudentHistory=async()=>{
    setHistoryLoading(true);setError("");setGrades([]);setEnrollments([]);
    try{

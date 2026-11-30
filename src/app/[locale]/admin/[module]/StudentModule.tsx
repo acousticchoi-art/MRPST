@@ -1,4 +1,5 @@
 "use client";
+import {readAdminJson} from "@/lib/admin-read";
 import {englishDisplay} from "@/lib/english-display";
 
 import AdminModuleHeading from "./AdminModuleHeading";
@@ -48,9 +49,8 @@ export default function StudentModule(){
  },[selectedId]);
  const load=useCallback(async()=>{setLoading(true);setError("");try{
   // 브라우저에서 Supabase로 직접 요청하지 않고 동일 출처의 Vercel API를 통해 조회합니다.
-  const response=await fetch("/api/admin/students",{method:"GET",cache:"no-store",credentials:"same-origin",headers:{Accept:"application/json"}});
   const invalidResponse=locale==="en"?"Invalid server response. Please try again.":locale==="my"?"ဆာဗာမှ အချက်အလက် မှန်ကန်စွာ မရရှိပါ။ ထပ်မံကြိုးစားပါ။":"서버 응답이 올바르지 않습니다. 다시 시도해 주세요.";
-  const payload=await response.json().catch(()=>{throw new Error(invalidResponse);});
+  const {response,data:payload}=await readAdminJson("/api/admin/students",locale==="en"?"The connection timed out. Check your internet and try again.":locale==="my"?"အင်တာနက် ချိတ်ဆက်မှု အချိန်ကုန်သွားပါသည်။ ပြန်လည်ကြိုးစားပါ။":"인터넷 연결 시간이 초과되었습니다. 연결 상태를 확인하고 다시 시도해 주세요.",invalidResponse);
   if(!response.ok)throw new Error(payload?.error||(englishUI?`Unable to load student data (HTTP ${response.status})`:locale==="my"?`ကျောင်းသားဒေတာကို မရယူနိုင်ပါ (HTTP ${response.status})`:`학생 데이터 조회 실패 (HTTP ${response.status})`));
   if(typeof payload?.canManage!=="boolean"||!["students","scholarships","graduations","statusHistory"].every(key=>payload[key]?.error||Array.isArray(payload[key]?.data)))throw new Error(invalidResponse);
   setCanManage(payload.canManage===true);

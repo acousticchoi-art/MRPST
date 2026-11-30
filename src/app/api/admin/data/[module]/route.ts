@@ -90,8 +90,8 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{module:s
         supabase.from("academic_course_syllabi").select("*").order("updated_at",{ascending:false}),
         supabase.from("academic_instructors").select("*").order("full_name"),
         supabase.from("academic_teaching_assignments").select("*").order("created_at",{ascending:false}),
-        supabase.from("academic_timetable_entries").select("*").eq("is_active",true).order("term_id").order("department_id").order("day_of_week").order("start_time"),
-        supabase.from("academic_timetable_events").select("*").order("term_id").order("department_id").order("day_of_week").order("start_time")
+        allRows((start,end)=>supabase.from("academic_timetable_entries").select("id,term_id,instructor_id,start_time,end_time",{count:"exact"}).eq("is_active",true).order("id").range(start,end),1000),
+        allRows((start,end)=>supabase.from("academic_timetable_events").select("id",{count:"exact"}).order("id").range(start,end),1000)
       ];
       const values=await Promise.all(queries.map(result));
       keys.forEach((key,index)=>data[key]=values[index]);

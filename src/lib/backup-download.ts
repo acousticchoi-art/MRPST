@@ -97,7 +97,8 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
   await Promise.all(Array.from({length:2},async()=>{
    while(index<backupTables.length&&!controller.signal.aborted){
     const table=backupTables[index++];
-    await work(table);progress(phase,++done,backupTables.length);
+    try{await work(table);}catch(error){if(error instanceof BackupDownloadError)throw error;throw new BackupDownloadError(errorCode(error),phase+"/"+table+"/"+errorCode(error));}
+    progress(phase,++done,backupTables.length);
    }
   }));
  }

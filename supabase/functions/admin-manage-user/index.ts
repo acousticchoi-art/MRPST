@@ -79,8 +79,9 @@ Deno.serve(async (req: Request) => {
       const password = String(body.password || "");
       if (!studentId || !email || password.length < 6) return json({ error: "학생, 이메일과 6자 이상의 초기 비밀번호가 필요합니다." }, 400);
       const { data: student, error: studentError } = await admin.from("students")
-        .select("id,student_number,full_name,auth_user_id,email").eq("id", studentId).maybeSingle();
+        .select("id,student_number,full_name,auth_user_id,email,student_status").eq("id", studentId).maybeSingle();
       if (studentError || !student) return json({ error: "학생 정보를 찾을 수 없습니다." }, 404);
+      if (student.student_status !== "active") return json({ error: "재학생만 학생 계정을 발급할 수 있습니다." }, 409);
       if (student.auth_user_id) return json({ error: "이미 로그인 계정이 연결된 학생입니다." }, 409);
       const { data: created, error: createError } = await createProvisionedUser({
         email, password, email_confirm: true,
@@ -98,49 +99,62 @@ Deno.serve(async (req: Request) => {
         await admin.auth.admin.deleteUser(userId);
         return json({ error: roleError.message }, 400);
       }
-      const { error: linkError } = await admin.from("students").update({ auth_user_id: userId, email }).eq("id", studentId).is("auth_user_id", null);
-      if (linkError) {
-        await admin.from("user_roles").delete().eq("user_id", userId);
-        await admin.from("user_profiles").delete().eq("user_id", userId);
-        await admin.auth.admin.deleteUser(userId);
-        return json({ error: linkError.message }, 400);
-      }
-      const libraryMemberPayload = {
-        member_number: student.student_number,
-        full_name: student.full_name,
-        member_type: "student",
-        phone: null,
-        email,
-        department: null,
-        student_id: studentId,
-        is_active: true,
-        created_by: caller.id,
+      // Keep the existing school contact email separate from the login email.
+      // Verify the conditional update actually linked exactly one student.
+      const cleanupStudentAccount = async () => {
+        const unlink = await admin.from("students").update({ auth_user_id: null }).eq("id", studentId).eq("auth_user_id", userId);
+        const roles = await admin.from("user_roles").delete().eq("user_id", userId).eq("role", "student");
+        const profile = await admin.from("user_profiles").delete().eq("user_id", userId);
+        const auth = await admin.auth.admin.deleteUser(userId);
+        return !unlink.error && !roles.error && !profile.error && !auth.error;
       };
-      const { data: existingLibraryMember, error: libraryLookupError } = await admin.from("library_members")
-        .select("id,student_id").or(`student_id.eq.${studentId},member_number.eq.${student.student_number}`).maybeSingle();
-      let libraryError = libraryLookupError;
-      if (!libraryError && existingLibraryMember?.student_id && existingLibraryMember.student_id !== studentId) {
-        libraryError = { message: "같은 도서관 회원번호가 다른 학생에게 연결되어 있습니다." };
+      const { data: linked, error: linkError } = await admin.from("students")
+        .update({ auth_user_id: userId }).eq("id", studentId).eq("student_status", "active").is("auth_user_id", null)
+        .select("id,auth_user_id").maybeSingle();
+      if (linkError || linked?.auth_user_id !== userId || linked?.id !== studentId) {
+        const cleaned = await cleanupStudentAccount();
+        return json({ error: cleaned ? (linkError ? "학적 연결을 완료하지 못했습니다." : "다른 요청에서 이미 학생 계정을 연결했습니다.") : "계정 발급을 완료하지 못했습니다. 관리자에게 계정 정리 상태를 확인해 주세요." }, cleaned ? (linkError ? 400 : 409) : 500);
       }
+      // Only reuse an already verified student membership. A matching number
+      // alone is insufficient to transfer another member's borrowing history.
+      const { data: existingLibraryMember, error: libraryLookupError } = await admin.from("library_members")
+        .select("id,student_id,member_number,member_type,is_active").eq("student_id", studentId).maybeSingle();
+      let libraryError = libraryLookupError?.message ?? null;
+      let libraryMemberNumber = student.student_number;
       if (!libraryError && existingLibraryMember) {
-        const { error } = await admin.from("library_members").update(libraryMemberPayload).eq("id", existingLibraryMember.id);
-        libraryError = error;
+        if (existingLibraryMember.member_type !== "student" || !existingLibraryMember.is_active || existingLibraryMember.member_number !== student.student_number) {
+          libraryError = "기존 학생 도서관 회원 정보를 확인해 주세요.";
+        } else {
+          libraryMemberNumber = existingLibraryMember.member_number;
+        }
       } else if (!libraryError) {
-        const { error } = await admin.from("library_members").insert(libraryMemberPayload);
-        libraryError = error;
+        const { data: numberMatch, error: numberError } = await admin.from("library_members")
+          .select("id").eq("member_number", student.student_number).maybeSingle();
+        if (numberError) libraryError = numberError.message;
+        else if (numberMatch) libraryError = "기존 도서관 회원번호가 있습니다. 회원의 본인 여부를 확인한 후 연결해 주세요.";
+        else {
+          const { data: member, error: insertError } = await admin.from("library_members").insert({
+            member_number: student.student_number,
+            full_name: student.full_name,
+            member_type: "student",
+            email,
+            student_id: studentId,
+            is_active: true,
+            created_by: caller.id,
+          }).select("id,student_id,member_number").single();
+          if (insertError || member?.student_id !== studentId || member?.member_number !== student.student_number)
+            libraryError = insertError?.message ?? "도서관 회원 생성 결과를 확인할 수 없습니다.";
+        }
       }
       if (libraryError) {
-        await admin.from("students").update({ auth_user_id: null }).eq("id", studentId).eq("auth_user_id", userId);
-        await admin.from("user_roles").delete().eq("user_id", userId).eq("role", "student");
-        await admin.from("user_profiles").delete().eq("user_id", userId);
-        await admin.auth.admin.deleteUser(userId);
-        return json({ error: `도서관 회원 연결에 실패했습니다: ${libraryError.message}` }, 400);
+        const cleaned = await cleanupStudentAccount();
+        return json({ error: cleaned ? `도서관 회원 연결에 실패했습니다: ${libraryError}` : "도서관 회원 연결 및 계정 정리 상태를 관리자에게 확인해 주세요." }, cleaned ? 400 : 500);
       }
       const { error: auditError } = await admin.from("admin_audit_log").insert({
         actor_id: caller.id, entity_type: "student_account", entity_id: studentId, action: "insert",
-        details: { event: "student_account_created", student_number: student.student_number, email, library_member_number: student.student_number },
+        details: { event: "student_account_created", student_number: student.student_number, email, library_member_number: libraryMemberNumber },
       });
-      return json({ user_id: userId, email, student_number: student.student_number, library_member_number: student.student_number, audit_logged: !auditError, audit_warning: auditError ? "학생·도서관 계정은 생성되었지만 변경 이력 기록에 실패했습니다." : undefined });
+      return json({ user_id: userId, email, student_number: student.student_number, library_member_number: libraryMemberNumber, audit_logged: !auditError, audit_warning: auditError ? "학생·도서관 계정은 생성되었지만 변경 이력 기록에 실패했습니다." : undefined });
     }
 
     if (body.action === "create") {

@@ -148,6 +148,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{module:s
     }
 
     data.canManage=access.canManage;
+  if(moduleKey==="academics")data.canManageGrades=access.canManage&&access.roles.some(role=>["super_admin","administrator","academic_officer"].includes(role));
     return NextResponse.json(data,{headers:{"Cache-Control":"no-store, max-age=0"}});
   }catch(error:any){
     return NextResponse.json({error:error?.message||"데이터 조회 중 오류가 발생했습니다."},{status:500});

@@ -22,7 +22,14 @@ export default async function StudentPortal({ params }: { params: Promise<{ loca
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/${locale}/student-login`);
   const { data, error } = await supabase.rpc("mrpst_student_portal_data");
-  if (error || !data?.student) redirect(`/${locale}/student-login`);
+  if (error || !data?.student) {
+    const kind=error?.message==="Student portal account required"?"unlinked":error?.message==="Active student account required"?"inactive":"unavailable";
+    const messages=locale==="en"?{unlinked:"Your login is not linked to a student record. Please ask the school administrator to check your account.",inactive:"Your account is inactive. Please contact the school administrator.",unavailable:"Student information could not be loaded. Please check your connection and try again.",retry:"Try again"}:my?{unlinked:"သင့်အကောင့်ကို ကျောင်းသားမှတ်တမ်းနှင့် မချိတ်ဆက်ရသေးပါ။ ကျောင်းတာဝန်ရှိသူထံ ဆက်သွယ်ပါ။",inactive:"သင့်အကောင့်ကို အသုံးပြု၍ မရပါ။ ကျောင်းတာဝန်ရှိသူထံ ဆက်သွယ်ပါ။",unavailable:"ကျောင်းသားအချက်အလက်ကို ရယူ၍ မရပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။",retry:"ထပ်မံကြိုးစားပါ"}:{unlinked:"학생 계정과 학적 정보가 연결되지 않았습니다. 학교 관리자에게 확인해 주세요.",inactive:"비활성화된 계정입니다. 학교 관리자에게 문의해 주세요.",unavailable:"학생 정보를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.",retry:"다시 시도"};
+    return <main className="module-page student-portal">
+      <header className="module-page-top"><Link href={`/${locale}`}>MRPST</Link><div className="module-page-tools"><LanguageSwitcher locale={locale==="en"?"en":my?"my":"ko"}/><StudentSignOut locale={locale}/></div></header>
+      <section className="module-page-content"><h1>{t.title}</h1><p role="alert">{messages[kind]}</p>{kind==="unavailable"&&<a href={`/${locale}/student`}>{messages.retry}</a>}</section>
+    </main>;
+  }
   const portal = data as PortalData;
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Yangon",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const datePart=(type:string)=>parts.find(part=>part.type===type)?.value??"";

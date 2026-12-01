@@ -1,4 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
+import {createHash} from "node:crypto";
+import {backupTables,uuidPattern,isRecord,validateRows} from "@/lib/backup-restore";
 import {getServerModuleAccess} from "@/lib/auth/server-access";
 
 export const dynamic="force-dynamic";
@@ -6,18 +8,6 @@ export const revalidate=0;
 export const runtime="nodejs";
 export const maxDuration=60;
 
-const backupTables=[
-  "academic_calendar_events","academic_class_sessions","academic_course_syllabi","academic_courses",
-  "academic_enrollments","academic_grades","academic_instructors","academic_teaching_assignments",
-  "academic_terms","academic_timetable_entries","academic_timetable_events","academic_timetable_slots",
-  "departments","donor_contributions","facility_buildings","facility_inventory","facility_maintenance",
-  "facility_vehicle_logs","facility_vehicles","finance_accounts","finance_budget_lines","finance_budgets",
-  "finance_donors","finance_funds","finance_periods","journal_entries","journal_lines",
-  "library_books","library_loans","library_members","meeting_action_items","meeting_materials",
-  "meeting_participants","meetings","scholarship_awards","scholarship_disbursements","student_academic_records",
-  "student_graduations","student_promotion_batches","student_promotion_items","student_status_history",
-  "student_term_enrollments","students","website_contents"
-] as const;
 const privateHeaders={"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow"};
 const failure=(code:string,status:number)=>NextResponse.json({error:code},{status,headers:privateHeaders});
 type Row=Record<string,unknown>;
@@ -29,6 +19,40 @@ export async function POST(request:NextRequest){
   if(!access.ok)return failure(access.status===401?"login_required":"access_denied",access.status);
   if(!access.roles.includes("super_admin"))return failure("access_denied",403);
   const {supabase}=access;
+
+  // Each request rechecks the existing active super-admin permission and RLS.
+  // Verification reads the same page again but returns only its digest.
+  if(request.headers.get("x-mrpst-backup-mode")==="paged-v1"){
+    try{
+      const raw=await request.text();
+      if(Buffer.byteLength(raw,"utf8")>2048)return failure("invalid_request",400);
+      const input:unknown=JSON.parse(raw);
+      if(!isRecord(input)||(input.action!=="page"&&input.action!=="verify")||
+        typeof input.table!=="string"||!backupTables.some(t=>t===input.table)||
+        !(input.cursor===null||(typeof input.cursor==="string"&&uuidPattern.test(input.cursor)))||
+        typeof input.limit!=="number"||!Number.isInteger(input.limit)||input.limit<1||input.limit>1000)
+        return failure("invalid_request",400);
+      const table=input.table,cursor=input.cursor as string|null,limit=input.limit;
+      let query=supabase.from(table).select("*",{count:"exact"}).order("id",{ascending:true}).limit(limit);
+      if(cursor!==null)query=query.gt("id",cursor);
+      const {data,error,count}=await query;
+      if(error||!Array.isArray(data)||typeof count!=="number"||!Number.isSafeInteger(count)||count<0||count>50000)
+        return failure("read_failed",500);
+      const rows=validateRows(data);
+      if(rows.length!==Math.min(limit,count))return failure("data_changed",409);
+      let previous=cursor??"";
+      for(const row of rows){
+        const id=String(row.id).toLowerCase();
+        if(id<=previous.toLowerCase())return failure("data_changed",409);
+        previous=id;
+      }
+      const next=rows.length?String(rows[rows.length-1].id):cursor;
+      const digest=createHash("sha256").update(JSON.stringify(rows),"utf8").digest("hex");
+      const body=JSON.stringify({table,cursor,limit,count,length:rows.length,next,digest,...(input.action==="page"?{rows}:{})});
+      if(Buffer.byteLength(body,"utf8")>2_500_000)return failure("backup_too_large",413);
+      return new NextResponse(body,{headers:{...privateHeaders,"Content-Type":"application/json; charset=utf-8"}});
+    }catch{return failure("read_failed",500);}
+  }
   const startedAt=new Date().toISOString();
   const tables:Record<string,Row[]>={};
   const rowCounts:Record<string,number>={};

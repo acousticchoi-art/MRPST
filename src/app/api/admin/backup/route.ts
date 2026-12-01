@@ -9,7 +9,11 @@ export const runtime="nodejs";
 export const maxDuration=60;
 
 const privateHeaders={"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, nofollow"};
-const failure=(code:string,status:number)=>NextResponse.json({error:code},{status,headers:privateHeaders});
+const failure=(code:string,status:number,stage?:string)=>{
+  // Never log backup contents, IDs, credentials, or raw database errors.
+  console.warn("[backup]",code,status,stage??"authorization_or_legacy");
+  return NextResponse.json({error:code},{status,headers:privateHeaders});
+};
 type Row=Record<string,unknown>;
 
 // Signed-in user, existing RLS; no service-role key or new database privileges.
@@ -23,6 +27,7 @@ export async function POST(request:NextRequest){
   // Each request rechecks the existing active super-admin permission and RLS.
   // Verification reads the same page again but returns only its digest.
   if(request.headers.get("x-mrpst-backup-mode")==="paged-v1"){
+    let stage="parse";
     try{
       const raw=await request.text();
       if(Buffer.byteLength(raw,"utf8")>2048)return failure("invalid_request",400);
@@ -33,25 +38,27 @@ export async function POST(request:NextRequest){
         typeof input.limit!=="number"||!Number.isInteger(input.limit)||input.limit<1||input.limit>1000)
         return failure("invalid_request",400);
       const table=input.table,cursor=input.cursor as string|null,limit=input.limit;
+      stage=input.action+"/"+table;
+      if(table===backupTables[0]&&cursor===null)console.info("[backup] started",stage);
       let query=supabase.from(table).select("*",{count:"exact"}).order("id",{ascending:true}).limit(limit);
       if(cursor!==null)query=query.gt("id",cursor);
       const {data,error,count}=await query;
       if(error||!Array.isArray(data)||typeof count!=="number"||!Number.isSafeInteger(count)||count<0||count>50000)
-        return failure("read_failed",500);
+        return failure("read_failed",500,stage+"/"+(error&&/^[A-Z0-9]{1,16}$/.test(error.code??"")?error.code:"query_result"));
       const rows=validateRows(data);
-      if(rows.length!==Math.min(limit,count))return failure("data_changed",409);
+      if(rows.length!==Math.min(limit,count))return failure("data_changed",409,stage+"/count");
       let previous=cursor??"";
       for(const row of rows){
         const id=String(row.id).toLowerCase();
-        if(id<=previous.toLowerCase())return failure("data_changed",409);
+        if(id<=previous.toLowerCase())return failure("data_changed",409,stage+"/order");
         previous=id;
       }
       const next=rows.length?String(rows[rows.length-1].id):cursor;
       const digest=createHash("sha256").update(JSON.stringify(rows),"utf8").digest("hex");
       const body=JSON.stringify({table,cursor,limit,count,length:rows.length,next,digest,...(input.action==="page"?{rows}:{})});
-      if(Buffer.byteLength(body,"utf8")>2_500_000)return failure("backup_too_large",413);
+      if(Buffer.byteLength(body,"utf8")>2_500_000)return failure("backup_too_large",413,stage+"/size");
       return new NextResponse(body,{headers:{...privateHeaders,"Content-Type":"application/json; charset=utf-8"}});
-    }catch{return failure("read_failed",500);}
+    }catch{return failure("read_failed",500,stage+"/exception");}
   }
   const startedAt=new Date().toISOString();
   const tables:Record<string,Row[]>={};

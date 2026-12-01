@@ -24,9 +24,10 @@ export async function POST(request:NextRequest){
   if(!access.roles.includes("super_admin"))return failure("access_denied",403);
   const {supabase}=access;
 
-  // Each request rechecks the existing active super-admin permission and RLS.
-  // Verification reads the same page again but returns only its digest.
-  if(request.headers.get("x-mrpst-backup-mode")==="paged-v1"){
+  // Every page is authorized by the same active super-admin check and RLS.
+  // Do not request exact counts: PostgREST counts all remaining rows under
+  // RLS for each page, which times out on academic_enrollments/grades.
+  if(request.headers.get("x-mrpst-backup-mode")==="paged-v2"){
     let stage="parse";
     try{
       const raw=await request.text();
@@ -40,13 +41,14 @@ export async function POST(request:NextRequest){
       const table=input.table,cursor=input.cursor as string|null,limit=input.limit;
       stage=input.action+"/"+table;
       if(table===backupTables[0]&&cursor===null)console.info("[backup] started",stage);
-      let query=supabase.from(table).select("*",{count:"exact"}).order("id",{ascending:true}).limit(limit);
+      let query=supabase.from(table).select("*").order("id",{ascending:true}).limit(limit);
       if(cursor!==null)query=query.gt("id",cursor);
-      const {data,error,count}=await query;
-      if(error||!Array.isArray(data)||typeof count!=="number"||!Number.isSafeInteger(count)||count<0||count>50000)
+      const {data,error}=await query;
+      if(error?.code==="57014")return failure("database_timeout",503,stage+"/57014");
+      if(error||!Array.isArray(data))
         return failure("read_failed",500,stage+"/"+(error&&/^[A-Z0-9]{1,16}$/.test(error.code??"")?error.code:"query_result"));
       const rows=validateRows(data);
-      if(rows.length!==Math.min(limit,count))return failure("data_changed",409,stage+"/count");
+      if(rows.length>limit)return failure("data_changed",409,stage+"/count");
       let previous=cursor??"";
       for(const row of rows){
         const id=String(row.id).toLowerCase();
@@ -55,11 +57,12 @@ export async function POST(request:NextRequest){
       }
       const next=rows.length?String(rows[rows.length-1].id):cursor;
       const digest=createHash("sha256").update(JSON.stringify(rows),"utf8").digest("hex");
-      const body=JSON.stringify({table,cursor,limit,count,length:rows.length,next,digest,...(input.action==="page"?{rows}:{})});
+      const body=JSON.stringify({table,cursor,limit,length:rows.length,next,digest,...(input.action==="page"?{rows}:{})});
       if(Buffer.byteLength(body,"utf8")>2_500_000)return failure("backup_too_large",413,stage+"/size");
       return new NextResponse(body,{headers:{...privateHeaders,"Content-Type":"application/json; charset=utf-8"}});
     }catch{return failure("read_failed",500,stage+"/exception");}
   }
+  if(request.headers.has("x-mrpst-backup-mode"))return failure("invalid_request",400,"unsupported_mode");
   const startedAt=new Date().toISOString();
   const tables:Record<string,Row[]>={};
   const rowCounts:Record<string,number>={};

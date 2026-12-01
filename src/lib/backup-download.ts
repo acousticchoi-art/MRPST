@@ -4,7 +4,14 @@ export const backupFileLimit=64_000_000;
 type Table=typeof backupTables[number];
 type Page={table:Table;cursor:string|null;limit:number;count:number;length:number;next:string|null;digest:string;rows?:Row[]};
 type ManifestPage={length:number;digest:string};
-const sha256=async(rows:Row[])=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(rows))))).map(n=>n.toString(16).padStart(2,"0")).join("");
+const sha256=async(rows:Row[])=>{
+ if(!globalThis.crypto?.subtle)throw Error("crypto_unavailable");
+ return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(rows))))).map(n=>n.toString(16).padStart(2,"0")).join("");
+};
+export class BackupDownloadError extends Error{
+ constructor(code:string,public readonly diagnostic:string){super(code);this.name="BackupDownloadError";}
+}
+const errorCode=(error:unknown)=>error instanceof Error?error.message:"read_failed";
 const digestPattern=/^[0-9a-f]{64}$/;
 const validId=(x:unknown):x is string=>typeof x==="string"&&uuidPattern.test(x);
 
@@ -38,16 +45,24 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
  const requests:Record<string,Page[]>={};
  const manifest:Record<string,ManifestPage[]>={};
  let bytes=0;
- async function request(table:Table,cursor:string|null,limit:number,action:"page"|"verify"):Promise<Page>{
+ async function requestOnce(table:Table,cursor:string|null,limit:number,action:"page"|"verify"):Promise<Page>{
   const timeout=new AbortController();
   const stop=()=>timeout.abort();
   if(controller.signal.aborted)throw Error("read_failed");
   controller.signal.addEventListener("abort",stop,{once:true});
-  const timer=setTimeout(stop,60000);
+  const timer=setTimeout(stop,75000);
   try{
    const response=await fetch("/api/admin/backup",{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"x-mrpst-backup":"1","x-mrpst-backup-mode":"paged-v1","Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({table,cursor,limit,action}),signal:timeout.signal});
-   const v=await response.json();
-   if(!response.ok)throw Error(response.status===401||response.status===403?"access_denied":response.status===413?"backup_too_large":response.status===409?"data_changed":"read_failed");
+   const status=response.status;
+   const diagnostic=action+"/"+table+"/HTTP "+status;
+   if(!response.ok){
+    const body=await response.json().catch(()=>null);
+    const safeCode=isRecord(body)&&typeof body.error==="string"&&/^[a-z_]{1,40}$/.test(body.error)?body.error:"";
+    const code=status===401||status===403?"access_denied":status===413?"backup_too_large":status===409?"data_changed":status===429||status>=500?"server_unavailable":"read_failed";
+    throw new BackupDownloadError(code,diagnostic+(safeCode?"/"+safeCode:""));
+   }
+   let v:unknown;
+   try{v=await response.json();}catch{throw new BackupDownloadError("invalid_response",diagnostic+"/non_json");}
    if(!isRecord(v)||v.table!==table||v.cursor!==cursor||v.limit!==limit||typeof v.count!=="number"||!Number.isInteger(v.count)||v.count<0||v.count>50000||
      typeof v.length!=="number"||v.length!==Math.min(limit,v.count)||typeof v.digest!=="string"||!digestPattern.test(v.digest)||
      (v.length===0?v.next!==cursor:!validId(v.next)||(cursor!==null&&String(v.next).toLowerCase()<=cursor.toLowerCase())))throw Error("data_changed");
@@ -59,13 +74,27 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
     if(await sha256(rows)!==v.digest)throw Error("data_changed");
    }
    return v as unknown as Page;
+  }catch(error){
+   if(error instanceof BackupDownloadError)throw error;
+   const code=timeout.signal.aborted?"timeout":error instanceof TypeError?"network":errorCode(error);
+   throw new BackupDownloadError(code,action+"/"+table+"/"+code);
   }finally{clearTimeout(timer);controller.signal.removeEventListener("abort",stop);}
  }
- // At most three concurrent table readers; never cache or retry a mutation.
+ // Read-only requests can safely be retried after transient connection failures.
+ async function request(table:Table,cursor:string|null,limit:number,action:"page"|"verify"):Promise<Page>{
+  for(let attempt=0;;attempt++){
+   try{return await requestOnce(table,cursor,limit,action);}
+   catch(error){
+    if(controller.signal.aborted||attempt>=2||!["network","timeout","server_unavailable","invalid_response"].includes(errorCode(error)))throw error;
+    await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+   }
+  }
+ }
+ // At most two concurrent table readers on slow connections; never retry a mutation.
  async function run(phase:"download"|"verify",work:(table:Table)=>Promise<void>){
   let index=0,done=0;
   progress(phase,done,backupTables.length);
-  await Promise.all(Array.from({length:3},async()=>{
+  await Promise.all(Array.from({length:2},async()=>{
    while(index<backupTables.length&&!controller.signal.aborted){
     const table=backupTables[index++];
     await work(table);progress(phase,++done,backupTables.length);
@@ -105,7 +134,7 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
    consistent_snapshot:false,verification:"two-pass page content and count comparison; not a transaction snapshot",
    exclusions:["auth schema and credentials","account profiles and role assignments","authentication tokens","registration requests","audit logs","database schema and settings","storage file objects"],
    table_count:backupTables.length,row_counts,tables,integrity:{algorithm:"SHA-256",pages:manifest}};
-  await verifyBackupIntegrity(body);
+  try{await verifyBackupIntegrity(body);}catch(error){throw new BackupDownloadError(errorCode(error),"final_validation/"+errorCode(error));}
   const blob=new Blob([JSON.stringify(body)],{type:"application/json;charset=utf-8"});
   if(blob.size>backupFileLimit)throw Error("backup_too_large");
   return blob;

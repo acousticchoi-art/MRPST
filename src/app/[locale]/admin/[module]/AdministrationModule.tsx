@@ -103,7 +103,9 @@ export default function AdministrationModule({isSuperAdmin,callerId,delegableMod
    setBackupFailed(true);
    const code=e instanceof Error?e.message:"";
    const connection=locale==="en"?"Connection interrupted. Retry on stable Wi-Fi. No partial file was saved.":locale==="my"?"အင်တာနက် ချိတ်ဆက်မှု ပြတ်တောက်ပါသည်။ တည်ငြိမ်သော Wi-Fi ဖြင့် ထပ်ကြိုးစားပါ။":"네트워크 연결이 불안정합니다. 안정적인 Wi-Fi에서 다시 시도해 주세요. 일부 파일은 저장하지 않았습니다.";
-   const message=code==="access_denied"?backupText.denied:code==="backup_too_large"?backupText.size:code==="data_changed"?backupText.changed:["network","timeout","server_unavailable","invalid_response"].includes(code)?connection:backupText.failed;
+   const databaseTimeout=locale==="en"?"Database query timed out. No partial file was saved.":locale==="my"?"ဒေတာဘေ့စ် ရယူချိန် ကျော်လွန်သွားပါသည်။ အရန်ဖိုင် မသိမ်းဆည်းပါ။":"데이터베이스 조회 시간이 초과되었습니다. 일부 파일은 저장하지 않았습니다.";
+   const serverError=locale==="en"?"Server response error. No partial file was saved.":locale==="my"?"ဆာဗာ တုံ့ပြန်မှု အမှားဖြစ်ပါသည်။ အရန်ဖိုင် မသိမ်းဆည်းပါ။":"서버 응답 오류가 발생했습니다. 일부 파일은 저장하지 않았습니다.";
+   const message=code==="access_denied"?backupText.denied:code==="backup_too_large"?backupText.size:code==="data_changed"?backupText.changed:code==="database_timeout"?databaseTimeout:["network","timeout"].includes(code)?connection:["server_unavailable","invalid_response"].includes(code)?serverError:backupText.failed;
    setBackupStatus(message+(e instanceof BackupDownloadError?" ["+e.diagnostic+"]":""));
   }
   finally{setBackupBusy(false);}

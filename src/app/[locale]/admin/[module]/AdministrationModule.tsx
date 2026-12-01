@@ -3,6 +3,7 @@ import {englishDisplay} from "@/lib/english-display";
 
 import AdminModuleHeading from "./AdminModuleHeading";
 import BackupRestorePanel from "./BackupRestorePanel";
+import {downloadOperationalBackup} from "@/lib/backup-download";
 
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {FormField,SearchSelect} from "./AdminUI";
@@ -90,19 +91,15 @@ export default function AdministrationModule({isSuperAdmin,callerId,delegableMod
   if(!isSuperAdmin||backupBusy)return;
   setBackupBusy(true);setBackupStatus("");setBackupFailed(false);
   try{
-   const response=await fetch("/api/admin/backup",{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"x-mrpst-backup":"1",Accept:"application/json"}});
-   if(!response.ok){
-    const body=await response.json().catch(()=>null);
-    throw new Error(response.status===401||response.status===403?backupText.denied:body?.error==="backup_too_large"?backupText.size:body?.error==="data_changed"?backupText.changed:backupText.failed);
-   }
-   const body=await response.json();
-   if(body?.format!=="mrpst-operational-backup"||body?.version!==2||body?.table_count!==44||!body.tables||!body.row_counts||Object.keys(body.tables).length!==44||!Object.entries(body.tables).every(([key,rows])=>Array.isArray(rows)&&rows.length===body.row_counts[key]))throw new Error(backupText.failed);
-   const blob=new Blob([JSON.stringify(body)],{type:"application/json;charset=utf-8"});
+   const blob=await downloadOperationalBackup((phase,done,total)=>{
+    const label=locale==="en"?(phase==="download"?"Downloading":"Verifying"):locale==="my"?(phase==="download"?"ရယူနေသည်":"စစ်ဆေးနေသည်"):(phase==="download"?"백업 데이터 조회 중":"백업 무결성 검증 중");
+    setBackupStatus(label+" · "+done+"/"+total);
+   });
    const url=URL.createObjectURL(blob),link=document.createElement("a");
    link.href=url;link.download="mrpst-backup-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
    setBackupStatus(backupText.done);
-  }catch(e){setBackupFailed(true);setBackupStatus(e instanceof Error&&Object.values(backupText).includes(e.message)?e.message:backupText.failed);}
+  }catch(e){setBackupFailed(true);const code=e instanceof Error?e.message:"";setBackupStatus(code==="access_denied"?backupText.denied:code==="backup_too_large"?backupText.size:code==="data_changed"?backupText.changed:backupText.failed);}
   finally{setBackupBusy(false);}
  }
 

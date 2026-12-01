@@ -2,7 +2,7 @@ import {backupTables,validateBackup,validateRows,isRecord,uuidPattern,type Row} 
 
 export const backupFileLimit=64_000_000;
 type Table=typeof backupTables[number];
-type Page={table:Table;cursor:string|null;limit:number;count:number;length:number;next:string|null;digest:string;rows?:Row[]};
+type Page={table:Table;cursor:string|null;limit:number;length:number;next:string|null;digest:string;rows?:Row[]};
 type ManifestPage={length:number;digest:string};
 const sha256=async(rows:Row[])=>{
  if(!globalThis.crypto?.subtle)throw Error("crypto_unavailable");
@@ -52,19 +52,18 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
   controller.signal.addEventListener("abort",stop,{once:true});
   const timer=setTimeout(stop,75000);
   try{
-   const response=await fetch("/api/admin/backup",{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"x-mrpst-backup":"1","x-mrpst-backup-mode":"paged-v1","Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({table,cursor,limit,action}),signal:timeout.signal});
+   const response=await fetch("/api/admin/backup",{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"x-mrpst-backup":"1","x-mrpst-backup-mode":"paged-v2","Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({table,cursor,limit,action}),signal:timeout.signal});
    const status=response.status;
    const diagnostic=action+"/"+table+"/HTTP "+status;
    if(!response.ok){
     const body=await response.json().catch(()=>null);
     const safeCode=isRecord(body)&&typeof body.error==="string"&&/^[a-z_]{1,40}$/.test(body.error)?body.error:"";
-    const code=status===401||status===403?"access_denied":status===413?"backup_too_large":status===409?"data_changed":status===429||status>=500?"server_unavailable":"read_failed";
+    const code=status===401||status===403?"access_denied":status===413?"backup_too_large":status===409?"data_changed":safeCode==="database_timeout"?"database_timeout":status===429||status>=500?"server_unavailable":"read_failed";
     throw new BackupDownloadError(code,diagnostic+(safeCode?"/"+safeCode:""));
    }
    let v:unknown;
    try{v=await response.json();}catch{throw new BackupDownloadError("invalid_response",diagnostic+"/non_json");}
-   if(!isRecord(v)||v.table!==table||v.cursor!==cursor||v.limit!==limit||typeof v.count!=="number"||!Number.isInteger(v.count)||v.count<0||v.count>50000||
-     typeof v.length!=="number"||v.length!==Math.min(limit,v.count)||typeof v.digest!=="string"||!digestPattern.test(v.digest)||
+   if(!isRecord(v)||v.table!==table||v.cursor!==cursor||v.limit!==limit||typeof v.length!=="number"||!Number.isInteger(v.length)||v.length<0||v.length>limit||typeof v.digest!=="string"||!digestPattern.test(v.digest)||
      (v.length===0?v.next!==cursor:!validId(v.next)||(cursor!==null&&String(v.next).toLowerCase()<=cursor.toLowerCase())))throw Error("data_changed");
    if(action==="page"){
     const rows=validateRows(v.rows);
@@ -85,7 +84,7 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
   for(let attempt=0;;attempt++){
    try{return await requestOnce(table,cursor,limit,action);}
    catch(error){
-    if(controller.signal.aborted||attempt>=2||!["network","timeout","server_unavailable","invalid_response"].includes(errorCode(error)))throw error;
+    if(controller.signal.aborted||attempt>=2||!["network","timeout","server_unavailable","invalid_response","database_timeout"].includes(errorCode(error)))throw error;
     await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
    }
   }
@@ -105,20 +104,21 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
  try{
   await run("download",async table=>{
    const rows:Row[]=[],pages:Page[]=[],digests:ManifestPage[]=[];
-   let cursor:string|null=null,expected:number|null=null,limit=1000;
+   let cursor:string|null=null,limit=1000;
+   // Explicit empty terminal page, even after a short page: a server row cap
+   // or a short response alone cannot be mistaken for end of table.
    while(true){
     let page:Page;
     try{page=await request(table,cursor,limit,"page");}
-    catch(e){if(e instanceof Error&&e.message==="backup_too_large"&&limit>1){limit=Math.max(1,Math.floor(limit/2));continue;}throw e;}
-    if(expected===null)expected=page.count;
-    if(page.count!==expected-rows.length||!page.rows)throw Error("data_changed");
+    catch(e){if(e instanceof Error&&["backup_too_large","database_timeout"].includes(e.message)&&limit>1){limit=Math.max(1,Math.floor(limit/2));continue;}throw e;}
+    if(!page.rows)throw Error("data_changed");
     bytes+=new TextEncoder().encode(JSON.stringify(page.rows)).length;
-    if(bytes>backupFileLimit)throw Error("backup_too_large");
+    if(bytes>backupFileLimit||rows.length+page.rows.length>50000)throw Error("backup_too_large");
     rows.push(...page.rows);
     const {rows:discard,...metadata}=page;pages.push(metadata);
-    digests.push({length:page.length,digest:page.digest});
-    if(rows.length===expected)break;
-    if(page.length===0||page.next===null)throw Error("data_changed");
+    if(page.length>0||rows.length===0)digests.push({length:page.length,digest:page.digest});
+    if(page.length===0)break;
+    if(page.next===null)throw Error("data_changed");
     cursor=page.next;
    }
    tables[table]=rows;row_counts[table]=rows.length;requests[table]=pages;manifest[table]=digests;
@@ -127,12 +127,12 @@ export async function downloadOperationalBackup(progress:(phase:"download"|"veri
   await run("verify",async table=>{
    for(const page of requests[table]){
     const actual=await request(table,page.cursor,page.limit,"verify");
-    if(actual.count!==page.count||actual.length!==page.length||actual.next!==page.next||actual.digest!==page.digest)throw Error("data_changed");
+    if(actual.length!==page.length||actual.next!==page.next||actual.digest!==page.digest)throw Error("data_changed");
    }
   });
   const body={format:"mrpst-operational-backup",version:2,generated_at:new Date().toISOString(),started_at,
    scope:"selected business tables visible to the signed-in super administrator; not a database or authentication backup",
-   consistent_snapshot:false,verification:"two-pass page content and count comparison; not a transaction snapshot",
+   consistent_snapshot:false,verification:"two-pass keyset traversal with explicit terminal pages, page lengths and SHA-256 comparison; not a transaction snapshot",
    exclusions:["auth schema and credentials","account profiles and role assignments","authentication tokens","registration requests","audit logs","database schema and settings","storage file objects"],
    table_count:backupTables.length,row_counts,tables,integrity:{algorithm:"SHA-256",pages:manifest}};
   try{await verifyBackupIntegrity(body);}catch(error){throw new BackupDownloadError(errorCode(error),"final_validation/"+errorCode(error));}

@@ -59,6 +59,10 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
  let termGroups:TermGroup[]=[];
  let transcriptError="";
  if(kind==="transcript"){
+   const {data:canViewAcademics,error:academicAccessError}=await access.supabase.rpc("mrpst_can_view_academics");
+   if(academicAccessError||canViewAcademics!==true){
+     transcriptError=academicAccessError?transcriptText.failed:lang==="en"?"Academic record access is required to view this transcript.":lang==="my"?"အမှတ်စာရင်းကို ကြည့်ရှုရန် ပညာရေးမှတ်တမ်း ကြည့်ရှုခွင့် လိုအပ်ပါသည်။":"성적증명서를 조회하려면 학사 기록 조회 권한이 필요합니다.";
+   }else{
    const [enrollments,grades]=await Promise.all([
      access.supabase.from("academic_enrollments")
        .select("id,course_id,term_id,enrollment_status,academic_courses(course_code,title,title_my,credits),academic_terms(academic_year,name,term_code)")
@@ -89,7 +93,9 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
      }
      termGroups=[...termMap.values()].sort((a,b)=>(a.year??0)-(b.year??0)||a.code.localeCompare(b.code)||a.name.localeCompare(b.name));
    }
+   }
  }
+ const printable=valid&&(kind!=="transcript"||(!transcriptError&&termGroups.length>0));
  const title=typeTitle[lang][kind];
  const date=new Intl.DateTimeFormat(lang==="ko"?"ko-KR":lang==="my"?"my-MM":"en-GB",{timeZone:"Asia/Yangon",year:"numeric",month:"long",day:"numeric"}).format(new Date());
  const graduateDate=graduation?.graduation_date??student.graduation_date;
@@ -101,8 +107,9 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
   ...(kind==="graduation"?[[t.degree,graduation?.degree_name||student.program||t.unknown],[t.graduation,graduateDate||t.unknown]]:[])
  ];
  return <main className="student-cert-page">
-   <div className="student-cert-toolbar"><Link href={`/${locale}/admin/students`}>{t.back}</Link><strong>{t.page}</strong><div className="student-cert-links">{(["enrollment","graduation","record","transcript"] as Kind[]).map(type=><Link key={type} className={type===kind?"active":""} href={`/${locale}/admin/students/certificates/${studentId}?type=${type}`}>{typeTitle[lang][type]}</Link>)}</div>{valid&&<CertificatePrintButton label={t.print}/>}</div>
-   {valid?<article className="student-cert-sheet">
+   <div className="student-cert-toolbar"><Link href={`/${locale}/admin/students`}>{t.back}</Link><strong>{t.page}</strong><div className="student-cert-links">{(["enrollment","graduation","record","transcript"] as Kind[]).map(type=><Link key={type} className={type===kind?"active":""} href={`/${locale}/admin/students/certificates/${studentId}?type=${type}`}>{typeTitle[lang][type]}</Link>)}</div>{printable&&<CertificatePrintButton label={t.print}/>}</div>
+   {valid?<article className={`student-cert-sheet${printable?"":" student-cert-not-printable"}`}>
+    <img className="student-cert-watermark" src="/mrpst-logo.png" alt="" aria-hidden="true" width="400" height="400"/>
     <header><img src="/mrpst-logo.png" alt="" width="72" height="72"/><div><span>MRPST</span><strong>Myanmar Reformed Presbyterian School of Theology</strong></div></header>
     <p className="student-cert-kicker">{lang==="my"?"ကျောင်းသားထောက်ခံစာ":"STUDENT CERTIFICATE"}</p><h1>{title}</h1>
     <dl>{fields.map(([label,value],index)=><div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

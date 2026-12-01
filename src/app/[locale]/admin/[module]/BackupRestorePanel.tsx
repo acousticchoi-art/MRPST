@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {backupFileLimit,verifyBackupIntegrity} from "@/lib/backup-download";
 import {validateBackup,restoreColumns,isRestoreTable,type RestoreTable,type Row} from "@/lib/backup-restore";
 
 const labels={
@@ -31,12 +32,12 @@ export default function BackupRestorePanel({locale}:{locale:string}){
  async function selectFile(file:File|undefined){
   reset();setBackup(null);if(!file)return;
   setBusy(true);
-  try{if(file.size>3_800_000)throw Error("too_large");setBackup(validateBackup(JSON.parse(await file.text())));}
+  try{if(file.size>backupFileLimit)throw Error("too_large");setBackup(await verifyBackupIntegrity(JSON.parse(await file.text())));}
   catch{setFailed(true);setMessage(errorMessage("invalid_file"));setFileKey(n=>n+1);}
   finally{setBusy(false);}
  }
  async function request(action:"preview"|"restore"){
-  if(!backup||busy||(action==="restore"&&(!preview||!saved||confirm!=="RESTORE"||preview.eligible===0)))return;
+  if(!backup||busy||backup.tables[table].length>1000||(action==="restore"&&(!preview||!saved||confirm!=="RESTORE"||preview.eligible===0)))return;
   setBusy(true);setMessage("");setFailed(false);
   try{
    const rows:Row[]=backup.tables[table];
@@ -61,7 +62,8 @@ export default function BackupRestorePanel({locale}:{locale:string}){
   {backup&&<div>
    <p>{tr("파일 확인 완료 · 생성일: ","File format checked · Created: ","ဖိုင်ပုံစံ စစ်ဆေးပြီး · ရက်စွဲ: ")}{new Date(backup.generatedAt).toLocaleString(locale==="my"?"my-MM":locale==="en"?"en-GB":"ko-KR")}</p>
    <label>{tr("복구 항목","Restore table","ပြန်ယူမည့်အမျိုးအစား")} <select value={table} disabled={busy} onChange={e=>{if(isRestoreTable(e.target.value)){setTable(e.target.value);reset();}}}>{Object.keys(restoreColumns).filter(isRestoreTable).map(k=><option value={k} key={k}>{labels[k][lang]} ({backup.tables[k].length})</option>)}</select></label>
-   <button type="button" className="settings-primary" disabled={busy} onClick={()=>void request("preview")}>{tr("복구 미리보기","Preview recovery","ကြိုတင်စစ်ဆေးရန်")}</button>
+   {backup.tables[table].length>1000&&<p role="status">{tr("이 항목은 1,000건을 초과합니다. 현재 복구 API의 한도 때문에 별도 복구가 필요합니다. 백업 파일 자체는 정상입니다.","This table exceeds 1,000 records. Separate recovery is required under the current restore limit. The backup file is valid.","မှတ်တမ်း ၁၀၀၀ ကျော်ပါသည်။ သီးခြားပြန်ယူရန် လိုအပ်ပါသည်။ အရန်ဖိုင် မှန်ကန်ပါသည်။")}</p>}
+   <button type="button" className="settings-primary" disabled={busy||backup.tables[table].length>1000} onClick={()=>void request("preview")}>{tr("복구 미리보기","Preview recovery","ကြိုတင်စစ်ဆေးရန်")}</button>
    {preview&&<div className="settings-backup" style={{marginTop:12}}>
     <p>{tr("백업 기록","Backup records","အရန်မှတ်တမ်း")}: {preview.total} · {tr("기존 기록","Existing","ရှိပြီးသား")}: {preview.existing} · {tr("복구 가능","Eligible","ပြန်ယူနိုင်သည်")}: {preview.eligible} · {tr("별도 복구 필요","Separate recovery","သီးခြားပြန်ယူရန်")}: {preview.blocked}</p>
     {preview.eligible>0&&<>

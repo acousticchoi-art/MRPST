@@ -78,3 +78,5 @@
 @media print{
  .student-cert-watermark,.student-cert-sheet:has(.student-transcript) .student-cert-watermark{position:fixed;top:148.5mm;left:105mm;width:105mm;max-width:none;opacity:.075;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+@media print{.student-cert-not-printable{display:none!important}}

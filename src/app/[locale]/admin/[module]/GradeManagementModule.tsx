@@ -16,7 +16,7 @@ type Course={id:string;course_code:string;title:string;title_my:string|null;depa
 type Enrollment={student_id:string;course_id:string;term_id:string;enrollment_status:string};
 type Grade={id:string;student_id:string;course_id:string;term_id:string;score:number|null;grade:string|null;remarks:string|null;updated_at:string;entered_by:string|null};
 
-const csvCell=(value:unknown)=>'"'+String(value??"").replace(/"/g,'""')+'"';
+const csvCell=(value:unknown)=>{const raw=String(value??"");const safe=/^[\s\uFEFF]*[=+@-]/.test(raw)||/^[\t\r\n]/.test(raw)?"'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};
 const htmlCell=(value:unknown)=>String(value??"").replace(/[&<>"']/g,character=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[character]||character));
 const gradeKey=(studentId:string,courseId:string,termId:string)=>studentId+"|"+courseId+"|"+termId;
 
@@ -47,10 +47,14 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ const [metadataReady,setMetadataReady]=useState(false);
+ const [loadedReportKey,setLoadedReportKey]=useState("");
+ const reportKey=JSON.stringify([termId,termId==="all"?selectedStudentId:"",termRefreshKey]);
+ const reportReady=metadataReady&&loadedReportKey===reportKey&&!loading&&!termLoading&&!historyLoading;
 
  const load=useCallback(async()=>{
   if(!db){setLoading(false);return;}
-  setLoading(true);setError("");
+  setLoading(true);setMetadataReady(false);setError("");
   try{
    const [auth,d,t,s,c]=await Promise.all([
     db.auth.getUser(),
@@ -66,7 +70,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
    if(errors.length)throw new Error(errors.join(" · "));
    const nextTerms=(t.data??[]) as Term[];
    const nextDepartments=(d.data??[]) as Department[];
-   setDepartments(nextDepartments);setTerms(nextTerms);setStudents((s.data??[]) as Student[]);setCourses((c.data??[]) as Course[]);
+   setDepartments(nextDepartments);setTerms(nextTerms);setStudents((s.data??[]) as Student[]);setCourses((c.data??[]) as Course[]);setMetadataReady(true);
    if(!nextTerms.length)setTermLoading(false);
 
    
@@ -78,8 +82,8 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  useEffect(()=>{if(!termId&&terms.length){const nextId=(terms.find(x=>x.status==="active")??terms[0]).id;setTermId(nextId);onTermChange?.(nextId);}},[termId,terms,onTermChange]);
  useEffect(()=>{
   let active=true;
-  setGrades([]);setEnrollments([]);
-  if(!db||!termId||termId==="all"){setGrades([]);setEnrollments([]);setTermLoading(false);return;}
+  setLoadedReportKey("");setGrades([]);setEnrollments([]);
+   if(!db||!termId||termId==="all"){setGrades([]);setEnrollments([]);setTermLoading(false);return;}
   const loadSelectedTerm=async()=>{
    setTermLoading(true);setError("");
    try{
@@ -89,7 +93,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
     ]);
     const errors=[g.error,e.error].filter(Boolean);
     if(errors.length)throw new Error(errors.join(" · "));
-    if(active){setGrades((g.data??[]) as Grade[]);setEnrollments((e.data??[]) as Enrollment[]);}
+    if(active){setGrades((g.data??[]) as Grade[]);setEnrollments((e.data??[]) as Enrollment[]);setLoadedReportKey(JSON.stringify([termId,"",termRefreshKey]));}
    }catch(err:any){if(active)setError(err?.message||"선택한 학기의 성적 데이터를 불러오지 못했습니다.");}
    finally{if(active)setTermLoading(false);}
   };
@@ -100,14 +104,14 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   let active=true;
   if(!db||termId!=="all"||!selectedStudentId){if(termId==="all"){setGrades([]);setEnrollments([]);}setHistoryLoading(false);return;}
   const loadStudentHistory=async()=>{
-   setHistoryLoading(true);setError("");setGrades([]);setEnrollments([]);
+   setHistoryLoading(true);setError("");setLoadedReportKey("");setGrades([]);setEnrollments([]);
    try{
     const [g,e]=await Promise.all([
      allRows((start,end)=>db.from("academic_grades").select("id,student_id,course_id,term_id,score,grade,remarks,updated_at,entered_by",{count:"exact"}).eq("student_id",selectedStudentId).order("updated_at",{ascending:false}).order("id").range(start,end),1000),
      allRows((start,end)=>db.from("academic_enrollments").select("id,student_id,course_id,term_id,enrollment_status",{count:"exact"}).eq("student_id",selectedStudentId).order("id").range(start,end),1000)
     ]);
     const historyError=g.error||e.error;if(historyError)throw new Error(historyError);
-    if(active){setGrades((g.data??[]) as Grade[]);setEnrollments((e.data??[]) as Enrollment[]);}
+    if(active){setGrades((g.data??[]) as Grade[]);setEnrollments((e.data??[]) as Enrollment[]);setLoadedReportKey(JSON.stringify([termId,selectedStudentId,termRefreshKey]));}
    }catch(err:any){if(active)setError(err?.message||"학생의 전체 성적을 불러오지 못했습니다.");}
    finally{if(active)setHistoryLoading(false);}
   };
@@ -166,8 +170,9 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  },[inputStudents,gradeByKey,courseId,termId]);
 
  const exportCsv=()=>{
+   if(!reportReady||termId==="all"||!termId)return;
   const rows=[locale==="my"?["စဉ်","ကျောင်းသားအမည်","ဌာန","အတန်းနှစ်","ပျမ်းမျှရမှတ်","ရမှတ်ထည့်ပြီး ဘာသာရပ်များ","ဘာသာရပ် စုစုပေါင်း"]:["Serial No.","Student Name","Department","Year","Average Score","Entered Subjects","Total Subjects"],...visibleStudents.map(student=>{
-   const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&(termId==="all"||e.term_id===termId)&&["enrolled","completed"].includes(e.enrollment_status));
+   const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&e.term_id===termId&&visibleCourses.some(course=>course.id===e.course_id)&&["enrolled","completed"].includes(e.enrollment_status));
    const enrollmentKeys=[...new Set(studentEnrollments.map(e=>e.course_id+"|"+e.term_id))];
    const scores=enrollmentKeys.map(key=>{const [courseId,gradeTermId]=key.split("|");return gradeByKey.get(gradeKey(student.id,courseId,gradeTermId))?.score;}).filter((v):v is number=>v!==null&&v!==undefined);
    const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;
@@ -214,7 +219,8 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  },[enrollments,termId,visibleStudents,visibleCourses,gradeByKey]);
 
  const printStudentReport=()=>{
-  if(!selectedStudent)return;
+  if(!selectedStudent||!reportReady||!studentCourses.length)return;
+   const selectedDepartment=departments.find(d=>d.code.toLowerCase()===String(selectedStudent.program_code||"").toLowerCase());
   const selectedTerm=terms.find(x=>x.id===termId);
   const scores=studentCourses.map(x=>x.grade?.score).filter((value):value is number=>value!==null&&value!==undefined);
   const average=scores.length?(scores.reduce((sum,value)=>sum+value,0)/scores.length).toFixed(2):"—";
@@ -228,7 +234,7 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   printWindow.document.open();
   printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${htmlCell(selectedStudent.full_name)} - Report Card</title><style>
    @page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{margin:0;color:#172b3c;background:#fff;font-family:Arial,"Noto Sans Myanmar","Noto Sans",sans-serif;font-size:10pt}.report{width:100%;margin:0 auto}.school{text-align:center;border-bottom:2px solid #17324a;padding-bottom:12px}.school h1{margin:0;color:#17324a;font-size:21pt;letter-spacing:1.5px}.school p{margin:4px 0 0;color:#5c6973;font-size:9pt}.title{text-align:center;margin:18px 0}.title h2{margin:0 0 5px;font-size:16pt;letter-spacing:1px}.title p{margin:0;color:#66737c;font-size:9pt}.student{display:grid;grid-template-columns:1fr 1fr;margin:0 0 16px;border:1px solid #aeb8be}.student div{display:grid;grid-template-columns:105px 1fr;min-height:34px;border-bottom:1px solid #d5dadd}.student div:nth-last-child(-n+2){border-bottom:0}.student div:nth-child(odd){border-right:1px solid #d5dadd}.student b,.student span{display:flex;align-items:center;padding:7px 9px}.student b{background:#f1f3f4;font-size:8.5pt}.student span{font-weight:600}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #aeb8be;padding:8px 7px;text-align:left;vertical-align:middle}th{background:#eef1f3!important;color:#263c4c;font-size:8.5pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}th:first-child,td:first-child{width:42px;text-align:center}th:nth-child(2),td:nth-child(2){width:92px}th:nth-child(4),td:nth-child(4){width:64px}th:nth-child(5),td:nth-child(5){width:64px}.number{text-align:center;font-weight:700}tbody tr{break-inside:avoid}.empty{text-align:center;color:#6e7980;padding:22px}.summary{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;border:1px solid #aeb8be}.summary div{padding:10px;border-right:1px solid #d5dadd}.summary div:last-child{border-right:0}.summary span{display:block;color:#6b7780;font-size:8pt}.summary strong{display:block;margin-top:4px;font-size:11pt}.signatures{display:grid;grid-template-columns:1fr 1fr;gap:70px;margin-top:58px}.signature{text-align:center;border-top:1px solid #596975;padding-top:7px;font-size:9pt}.issued{margin-top:30px;color:#78838a;font-size:8pt;text-align:right}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-  </style></head><body><main class="report"><header class="school"><h1>MRPST</h1><p>Myanmar Reformed Presbyterian Seminary</p></header><section class="title"><h2>STUDENT REPORT CARD</h2><p>${htmlCell(selectedTerm?.name||(termId==="all"?"All Academic Terms":"Academic Term"))} · ${htmlCell(selectedTerm?.academic_year||"")}</p></section><section class="student"><div><b>Student Name</b><span>${htmlCell(selectedStudent.full_name)}</span></div><div><b>Student Number</b><span>${htmlCell(selectedStudent.student_number)}</span></div><div><b>Department</b><span>${htmlCell(department?.name_en||selectedStudent.program_code||"—")}</span></div><div><b>Academic Year</b><span>${htmlCell(selectedStudent.cohort||"—")}</span></div></section><table><thead><tr><th>No.</th><th>Term</th><th>Course Code</th><th>Course Title</th><th>Score</th><th>Grade</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">No registered courses</td></tr>'}</tbody></table><section class="summary"><div><span>Total Subjects</span><strong>${studentCourses.length}</strong></div><div><span>Scores Entered</span><strong>${scores.length}</strong></div><div><span>Average Score</span><strong>${average}</strong></div></section><section class="signatures"><div class="signature">Academic Officer</div><div class="signature">Principal</div></section><p class="issued">Issued: ${htmlCell(new Date().toLocaleDateString("en-CA"))}</p></main></body></html>`);
+  </style></head><body><main class="report"><header class="school"><h1>MRPST</h1><p>Myanmar Reformed Presbyterian School of Theology</p></header><section class="title"><h2>STUDENT REPORT CARD</h2><p>${htmlCell(selectedTerm?.name||(termId==="all"?"All Academic Terms":"Academic Term"))} · ${htmlCell(selectedTerm?.academic_year||"")}</p></section><section class="student"><div><b>Student Name</b><span>${htmlCell(selectedStudent.full_name)}</span></div><div><b>Student Number</b><span>${htmlCell(selectedStudent.student_number)}</span></div><div><b>Department</b><span>${htmlCell(selectedDepartment?.name_en||selectedStudent.program_code||"—")}</span></div><div><b>Current Year / Cohort</b><span>${htmlCell(selectedStudent.cohort||"—")}</span></div></section><table><thead><tr><th>No.</th><th>Term</th><th>Course Code</th><th>Course Title</th><th>Score</th><th>Grade</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="empty">No registered courses</td></tr>'}</tbody></table><section class="summary"><div><span>Total Subjects</span><strong>${studentCourses.length}</strong></div><div><span>Scores Entered</span><strong>${scores.length}</strong></div><div><span>Average of recorded scores</span><strong>${average}</strong></div></section><section class="signatures"><div class="signature">Academic Officer</div><div class="signature">Principal</div></section><p class="issued">Issued: ${htmlCell(new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Yangon"}))}</p></main></body></html>`);
   printWindow.document.close();
   let cleaned=false;
   const cleanup=()=>{if(cleaned)return;cleaned=true;printFrame.remove();};
@@ -253,22 +259,22 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   <div className={styles.stats}>
    <article><span>{(englishUI?"Student":"학생")}</span><strong>{stats.students}</strong></article>
    <article><span>{(englishUI?"Course":"과목")}</span><strong>{stats.courses}</strong></article>
-   <article><span>{(englishUI?"Scores entered":"점수 입력 완료")}</span><strong>{termId==="all"?(englishUI?"Select student":locale==="my"?"ကျောင်းသားရွေးပါ":"학생 선택"):stats.entered}</strong></article>
-   <article><span>{(englishUI?"Scores missing":"점수 미입력")}</span><strong>{termId==="all"?(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세 확인"):stats.missing}</strong></article>
+   <article><span>{(englishUI?"Scores entered":"점수 입력 완료")}</span><strong>{termId==="all"?(englishUI?"Select student":locale==="my"?"ကျောင်းသားရွေးပါ":"학생 선택"):reportReady?stats.entered:"—"}</strong></article>
+   <article><span>{(englishUI?"Scores missing":"점수 미입력")}</span><strong>{termId==="all"?(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세 확인"):reportReady?stats.missing:"—"}</strong></article>
   </div>
   {error&&<div className={styles.alertError}>{englishUI?englishDisplay(error):error}</div>}{notice&&<div className={styles.alertSuccess}>{englishUI?englishDisplay(notice):notice}</div>}{!academicMutationsEnabled&&<div className={styles.alert}>{(englishUI?"Grade changes are locked in safety mode. Viewing and printing remain available.":"성적 변경 기능이 안전 모드로 잠겨 있습니다. 조회와 출력은 사용할 수 있습니다.")}</div>}
   {!db&&<div className={styles.alert}>{(englishUI?"Supabase connection configuration is required.":"Supabase 연결 설정이 필요합니다.")}</div>}
   {!canManage&&db&&<div className={styles.alert}>{(englishUI?"Grade management permission could not be verified. Sign in as a Super Administrator or administrative officer.":"성적관리 권한이 확인되지 않았습니다. Super Admin 또는 행정 담당자 계정으로 로그인해 주세요.")}</div>}
   <div className={styles.tabs} aria-label={(englishUI?"Select grading task":"성적 업무 선택")}><button type="button" disabled={termId==="all"} className={tab==="entry"?styles.activeTab:""} onClick={()=>setTab("entry")}>{(englishUI?"Enter scores by course":"과목별 점수 입력")}</button><button type="button" className={tab==="lookup"?styles.activeTab:""} onClick={()=>setTab("lookup")}>{(englishUI?"View grades by student":"학생별 성적 확인")}</button></div>
   {tab==="lookup"&&<section className={styles.panel}>
-   <div className={styles.panelHead}><div><h3>{(englishUI?"View grades by student":"학생별 성적 확인")}</h3><p>{termId==="all"?(englishUI?"Select a student to load the complete grade history.":"학생을 선택하면 전체 학기 성적을 불러옵니다."):(englishUI?"Select a student name to view course scores and courses with missing scores.":"학생 이름을 누르면 과목별 점수와 미입력 과목을 볼 수 있습니다.")}</p></div><div className={styles.actions}><button onClick={exportCsv} disabled={!visibleStudents.length||termId==="all"||loading||termLoading}>{(englishUI?"CSV for Excel":"엑셀용 CSV")}</button><button onClick={()=>window.print()}>{(englishUI?"Print":"인쇄")}</button></div></div>
+   <div className={styles.panelHead}><div><h3>{(englishUI?"View grades by student":"학생별 성적 확인")}</h3><p>{termId==="all"?(englishUI?"Select a student to load the complete grade history.":"학생을 선택하면 전체 학기 성적을 불러옵니다."):(englishUI?"Select a student name to view course scores and courses with missing scores.":"학생 이름을 누르면 과목별 점수와 미입력 과목을 볼 수 있습니다.")}</p></div><div className={styles.actions}><button onClick={exportCsv} disabled={!visibleStudents.length||termId==="all"||!reportReady}>{(englishUI?"CSV for Excel":"엑셀용 CSV")}</button><button disabled={termId==="all"||!reportReady} onClick={()=>{if(reportReady&&termId!=="all")window.print();}}>{(englishUI?"Print":"인쇄")}</button></div></div>
    <div className={styles.queryBar}><input className={styles.search} value={search} onChange={e=>{setSearch(e.target.value);setSelectedStudentId("");}} placeholder={(englishUI?"Search student name or sequence number":"학생 이름 또는 순번 검색")}/></div>
     {loading||termLoading?<p className={styles.empty}>{(englishUI?"Loading data…":"데이터를 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"No.":"순번")}</th><th>{(englishUI?"Student name":"학생 이름")}</th><th>{(englishUI?"Year":"학년")}</th><th>{(englishUI?"Courses with entries":"입력 과목")}</th><th>{(englishUI?"Average score":"평균 점수")}</th><th></th></tr></thead><tbody>
-    {visibleStudents.map(student=>{const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&(termId==="all"||e.term_id===termId)&&(termId==="all"||visibleCourses.some(course=>course.id===e.course_id))&&["enrolled","completed"].includes(e.enrollment_status));const scores=studentEnrollments.map(e=>gradeByKey.get(gradeKey(student.id,e.course_id,e.term_id))?.score).filter((v):v is number=>v!==null&&v!==undefined);const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;return <tr key={student.id} className={selectedStudentId===student.id?styles.selectedRow:""}><td>{student.student_number}</td><td><button className={styles.nameButton} onClick={()=>setSelectedStudentId(student.id)}>{student.full_name}</button></td><td>{student.cohort||"—"}</td><td>{termId==="all"?(selectedStudentId===student.id&&!historyLoading?`${scores.length} / ${studentEnrollments.length}`:(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세에서 확인")):`${scores.length} / ${studentEnrollments.length}`}</td><td>{termId==="all"&&selectedStudentId!==student.id?"—":average===null?"—":average.toFixed(2)}</td><td><button className={styles.smallButton} onClick={()=>setSelectedStudentId(student.id)}>{(englishUI?"Details":"상세")}</button></td></tr>;})}
+    {visibleStudents.map(student=>{const studentEnrollments=enrollments.filter(e=>e.student_id===student.id&&(termId==="all"||e.term_id===termId)&&(termId==="all"||visibleCourses.some(course=>course.id===e.course_id))&&["enrolled","completed"].includes(e.enrollment_status));const scores=studentEnrollments.map(e=>gradeByKey.get(gradeKey(student.id,e.course_id,e.term_id))?.score).filter((v):v is number=>v!==null&&v!==undefined);const average=scores.length?scores.reduce((a,b)=>a+b,0)/scores.length:null;return <tr key={student.id} className={selectedStudentId===student.id?styles.selectedRow:""}><td>{student.student_number}</td><td><button className={styles.nameButton} onClick={()=>setSelectedStudentId(student.id)}>{student.full_name}</button></td><td>{student.cohort||"—"}</td><td>{termId==="all"?(selectedStudentId===student.id&&reportReady?`${scores.length} / ${studentEnrollments.length}`:(englishUI?"See details":locale==="my"?"အသေးစိတ်ကြည့်ပါ":"상세에서 확인")):`${scores.length} / ${studentEnrollments.length}`}</td><td>{!reportReady||(termId==="all"&&selectedStudentId!==student.id)?"—":average===null?"—":average.toFixed(2)}</td><td><button className={styles.smallButton} onClick={()=>setSelectedStudentId(student.id)}>{(englishUI?"Details":"상세")}</button></td></tr>;})}
     {!visibleStudents.length&&<tr><td colSpan={6} className={styles.empty}>{(englishUI?"No students match your criteria.":"선택한 조건에 해당하는 학생이 없습니다.")}</td></tr>}
    </tbody></table></div>}
    {selectedStudent&&<div className={styles.detailBackdrop} role="dialog" aria-modal="true" aria-label={(englishUI?"Student grade details":"학생 성적 상세")} onMouseDown={()=>setSelectedStudentId("")}><div className={styles.detail} onMouseDown={event=>event.stopPropagation()}>
-    <div className={styles.panelHead}><div><h3>{selectedStudent.full_name}</h3><p>{englishUI?"Student number: ":"순번 "}{selectedStudent.student_number} · {locale==="en"?(department?.name_en||department?.name_ko||selectedStudent.program_code||""):locale==="my"?(department?.name_my||department?.name_en||department?.name_ko||selectedStudent.program_code||""):(department?.name_ko||department?.name_en||selectedStudent.program_code||"")} · {selectedStudent.cohort||""}</p></div><div className={styles.actions}><button disabled={loading||termLoading||historyLoading} onClick={printStudentReport}>{(englishUI?"Print transcript / Save PDF":"성적표 출력 / PDF 저장")}</button><button onClick={()=>setSelectedStudentId("")}>{(englishUI?"Close":"닫기")}</button></div></div>
+    <div className={styles.panelHead}><div><h3>{selectedStudent.full_name}</h3><p>{englishUI?"Student number: ":"순번 "}{selectedStudent.student_number} · {locale==="en"?(department?.name_en||department?.name_ko||selectedStudent.program_code||""):locale==="my"?(department?.name_my||department?.name_en||department?.name_ko||selectedStudent.program_code||""):(department?.name_ko||department?.name_en||selectedStudent.program_code||"")} · {selectedStudent.cohort||""}</p></div><div className={styles.actions}><button disabled={!reportReady||!studentCourses.length} onClick={printStudentReport}>{(englishUI?"Print transcript / Save PDF":"성적표 출력 / PDF 저장")}</button><button onClick={()=>setSelectedStudentId("")}>{(englishUI?"Close":"닫기")}</button></div></div>
     {historyLoading?<p className={styles.empty}>{(englishUI?"Loading the complete grade history…":"전체 학기 성적을 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><table><thead><tr><th>{(englishUI?"Term":"학기")}</th><th>{(englishUI?"Course code":"과목 코드")}</th><th>{(englishUI?"Course name":"과목명")}</th><th>{(englishUI?"Score":"점수")}</th><th>{(englishUI?"Grade":"등급")}</th><th>{(englishUI?"Status":"상태")}</th></tr></thead><tbody>
      {studentCourses.map(({course,term,grade})=><tr key={course.id+"|"+(term?.id||termId)}><td>{term?.name||term?.term_code||"—"}</td><td>{course.course_code}</td><td>{displayCourse(course)}</td><td>{grade?.score??"—"}</td><td>{grade?.grade||"—"}</td><td>{grade?.score===null||grade?.score===undefined?<span className={styles.missing}>{(englishUI?"Not entered":"미입력")}</span>:<span className={styles.complete}>{(englishUI?"Entry complete":"입력 완료")}</span>}</td></tr>)}
      {!studentCourses.length&&<tr><td colSpan={6} className={styles.empty}>{(englishUI?"No registered courses.":"등록된 과목이 없습니다.")}</td></tr>}

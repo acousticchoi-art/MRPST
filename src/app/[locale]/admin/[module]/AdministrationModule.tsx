@@ -3,7 +3,7 @@ import {englishDisplay} from "@/lib/english-display";
 
 import AdminModuleHeading from "./AdminModuleHeading";
 import BackupRestorePanel from "./BackupRestorePanel";
-import {downloadOperationalBackup} from "@/lib/backup-download";
+import {downloadOperationalBackup,BackupDownloadError} from "@/lib/backup-download";
 
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {FormField,SearchSelect} from "./AdminUI";
@@ -99,7 +99,13 @@ export default function AdministrationModule({isSuperAdmin,callerId,delegableMod
    link.href=url;link.download="mrpst-backup-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
    setBackupStatus(backupText.done);
-  }catch(e){setBackupFailed(true);const code=e instanceof Error?e.message:"";setBackupStatus(code==="access_denied"?backupText.denied:code==="backup_too_large"?backupText.size:code==="data_changed"?backupText.changed:backupText.failed);}
+  }catch(e){
+   setBackupFailed(true);
+   const code=e instanceof Error?e.message:"";
+   const connection=locale==="en"?"Connection interrupted. Retry on stable Wi-Fi. No partial file was saved.":locale==="my"?"အင်တာနက် ချိတ်ဆက်မှု ပြတ်တောက်ပါသည်။ တည်ငြိမ်သော Wi-Fi ဖြင့် ထပ်ကြိုးစားပါ။":"네트워크 연결이 불안정합니다. 안정적인 Wi-Fi에서 다시 시도해 주세요. 일부 파일은 저장하지 않았습니다.";
+   const message=code==="access_denied"?backupText.denied:code==="backup_too_large"?backupText.size:code==="data_changed"?backupText.changed:["network","timeout","server_unavailable","invalid_response"].includes(code)?connection:backupText.failed;
+   setBackupStatus(message+(e instanceof BackupDownloadError?" ["+e.diagnostic+"]":""));
+  }
   finally{setBackupBusy(false);}
  }
 

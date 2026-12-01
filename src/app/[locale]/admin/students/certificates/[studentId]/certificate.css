@@ -70,3 +70,11 @@
  .student-transcript-term :is(th,td){padding:7px 4px}
  .student-cert-sheet:has(.student-transcript) footer{break-inside:avoid-page}
 }
+
+/* Existing logo asset; no extra image download or background-print setting. */
+.student-cert-sheet{position:relative;isolation:isolate}
+.student-cert-watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:52%;max-width:400px;height:auto;aspect-ratio:1;object-fit:contain;opacity:.075;pointer-events:none;z-index:-1}
+.student-cert-sheet:has(.student-transcript) .student-cert-watermark{top:520px}
+@media print{
+ .student-cert-watermark,.student-cert-sheet:has(.student-transcript) .student-cert-watermark{position:fixed;top:148.5mm;left:105mm;width:105mm;max-width:none;opacity:.075;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

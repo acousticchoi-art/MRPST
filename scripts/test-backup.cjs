@@ -23,7 +23,7 @@ const rows=Object.fromEntries(restore.backupTables.map(table=>[table,Array.from(
  if(table==="academic_grades"){row.score=i%101;row.remarks="Synthetic test only: "+"မြန်မာ ".repeat(13);}
  return row;
 })]));
-let mode="normal",calls=0,adaptive=0;
+let mode="normal",calls=0,adaptive=0,transient=0;
 const digest=data=>createHash("sha256").update(JSON.stringify(data)).digest("hex");
 globalThis.fetch=async(url,options)=>{
  assert.equal(url,"/api/admin/backup");assert.equal(options.headers["x-mrpst-backup-mode"],"paged-v1");
@@ -31,6 +31,7 @@ globalThis.fetch=async(url,options)=>{
  calls++;
  if(mode==="denied")return Response.json({error:"access_denied"},{status:403});
  if(mode==="network")throw new TypeError("offline");
+ if(mode==="transient"&&table==="academic_enrollments"&&transient++===0)throw new TypeError("temporary disconnect");
  if(mode==="adaptive"&&table==="academic_enrollments"&&limit===1000){adaptive++;return Response.json({error:"backup_too_large"},{status:413});}
  const all=rows[table];const start=cursor===null?0:all.findIndex(r=>r.id===cursor)+1;
  assert(cursor===null||start>0);
@@ -54,9 +55,13 @@ globalThis.fetch=async(url,options)=>{
  console.log("BACKUP TEST PASS: changed file digest rejected");
  for(const test of ["edit","missing","duplicate","denied","network"]){
   mode=test;
-  await assert.rejects(()=>downloadOperationalBackup(()=>{}));
+  await assert.rejects(()=>downloadOperationalBackup(()=>{}),error=>Boolean(error&&error.message&&error.diagnostic));
   console.log("BACKUP TEST PASS: "+test+" rejected, no file returned");
  }
+ mode="transient";
+ blob=await downloadOperationalBackup(()=>{});
+ assert(transient>1);assert.deepEqual(JSON.parse(await blob.text()).tables,rows);
+ console.log("BACKUP TEST PASS: temporary network failure retried without data loss");
  mode="adaptive";
  blob=await downloadOperationalBackup(()=>{});
  assert(adaptive>0);assert.deepEqual(JSON.parse(await blob.text()).tables,rows);

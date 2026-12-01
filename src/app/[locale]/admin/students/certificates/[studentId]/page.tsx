@@ -103,6 +103,7 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
  return <main className="student-cert-page">
    <div className="student-cert-toolbar"><Link href={`/${locale}/admin/students`}>{t.back}</Link><strong>{t.page}</strong><div className="student-cert-links">{(["enrollment","graduation","record","transcript"] as Kind[]).map(type=><Link key={type} className={type===kind?"active":""} href={`/${locale}/admin/students/certificates/${studentId}?type=${type}`}>{typeTitle[lang][type]}</Link>)}</div>{valid&&<CertificatePrintButton label={t.print}/>}</div>
    {valid?<article className="student-cert-sheet">
+    <img className="student-cert-watermark" src="/mrpst-logo.png" alt="" aria-hidden="true" width="400" height="400"/>
     <header><img src="/mrpst-logo.png" alt="" width="72" height="72"/><div><span>MRPST</span><strong>Myanmar Reformed Presbyterian School of Theology</strong></div></header>
     <p className="student-cert-kicker">{lang==="my"?"ကျောင်းသားထောက်ခံစာ":"STUDENT CERTIFICATE"}</p><h1>{title}</h1>
     <dl>{fields.map(([label,value],index)=><div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

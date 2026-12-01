@@ -23,10 +23,10 @@ const rows=Object.fromEntries(restore.backupTables.map(table=>[table,Array.from(
  if(table==="academic_grades"){row.score=i%101;row.remarks="Synthetic test only: "+"မြန်မာ ".repeat(13);}
  return row;
 })]));
-let mode="normal",calls=0,adaptive=0,transient=0;
+let mode="normal",calls=0,adaptive=0,transient=0,timeoutPages=0;
 const digest=data=>createHash("sha256").update(JSON.stringify(data)).digest("hex");
 globalThis.fetch=async(url,options)=>{
- assert.equal(url,"/api/admin/backup");assert.equal(options.headers["x-mrpst-backup-mode"],"paged-v1");
+ assert.equal(url,"/api/admin/backup");assert.equal(options.headers["x-mrpst-backup-mode"],"paged-v2");
  const {table,cursor,limit,action}=JSON.parse(options.body);
  calls++;
  if(mode==="denied")return Response.json({error:"access_denied"},{status:403});
@@ -36,11 +36,13 @@ globalThis.fetch=async(url,options)=>{
  const all=rows[table];const start=cursor===null?0:all.findIndex(r=>r.id===cursor)+1;
  assert(cursor===null||start>0);
  let page=all.slice(start,start+limit);
- const count=all.length-start;
+ if(mode==="short_cap")page=all.slice(start,start+Math.min(250,limit));
+ if(mode==="database_timeout"&&table==="academic_enrollments"&&limit===1000){timeoutPages++;return Response.json({error:"database_timeout"},{status:503});}
+ if(mode==="new_tail"&&table==="academic_enrollments"&&action==="verify"&&page.length===0)page=[{...all[all.length-1],id:"ffffffff-ffff-ffff-ffff-ffffffffffff"}];
  if(mode==="duplicate"&&table==="academic_grades"&&action==="page"&&page.length>1)page=[page[0],page[0],...page.slice(2)];
  if(mode==="edit"&&table==="academic_grades"&&action==="verify"&&page.length)page=[{...page[0],score:999},...page.slice(1)];
  if(mode==="missing"&&table==="academic_enrollments"&&action==="page"&&page.length)page=page.slice(1);
- return Response.json({table,cursor,limit,count,length:page.length,next:page.length?page[page.length-1].id:cursor,digest:digest(page),...(action==="page"?{rows:page}:{})});
+ return Response.json({table,cursor,limit,length:page.length,next:page.length?page[page.length-1].id:cursor,digest:digest(page),...(action==="page"?{rows:page}:{})});
 };
 (async()=>{
  let blob=await downloadOperationalBackup(()=>{});
@@ -53,7 +55,7 @@ globalThis.fetch=async(url,options)=>{
  backup.tables.academic_grades[0].score=999;
  await assert.rejects(()=>verifyBackupIntegrity(backup),/invalid_file/);
  console.log("BACKUP TEST PASS: changed file digest rejected");
- for(const test of ["edit","missing","duplicate","denied","network"]){
+ for(const test of ["edit","missing","duplicate","denied","network","new_tail"]){
   mode=test;
   await assert.rejects(()=>downloadOperationalBackup(()=>{}),error=>Boolean(error&&error.message&&error.diagnostic));
   console.log("BACKUP TEST PASS: "+test+" rejected, no file returned");
@@ -66,4 +68,12 @@ globalThis.fetch=async(url,options)=>{
  blob=await downloadOperationalBackup(()=>{});
  assert(adaptive>0);assert.deepEqual(JSON.parse(await blob.text()).tables,rows);
  console.log("BACKUP TEST PASS: oversized page reduced and complete backup preserved");
+ mode="short_cap";
+ blob=await downloadOperationalBackup(()=>{});
+ assert.deepEqual(JSON.parse(await blob.text()).tables,rows);
+ console.log("BACKUP TEST PASS: short server pages traversed through explicit empty terminal page");
+ mode="database_timeout";
+ blob=await downloadOperationalBackup(()=>{});
+ assert(timeoutPages>0);assert.deepEqual(JSON.parse(await blob.text()).tables,rows);
+ console.log("BACKUP TEST PASS: database timeout handled by smaller read pages");
 })().catch(error=>{console.error(error);process.exitCode=1;});

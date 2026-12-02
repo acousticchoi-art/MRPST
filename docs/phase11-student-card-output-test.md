@@ -1,0 +1,9 @@
+# Phase 11-13 — synthetic student ID output verification
+
+Latest checked preview: 56677e2, READY (previous 070c732 canceled); compile 3.8s, build 48s; student login first-load JS 185 kB, student portal 184 kB. Student card API appears in build output. Actual authenticated deployed card route has not been exercised. Production 730018b unchanged.
+
+Mock canvas: executed fetched sample renderer after removing TypeScript annotations, 11 assertions passed (canvas 1011x638, PNG MIME, SAMPLE and NOT VALID, graduation validity, admission year, no current year/semester, shared image source, image readiness print gate, A4 physical CSS, synthetic identity).
+
+Local Chromium standalone fixture: transcribed review branch canvas function and print CSS, synthetic sample portrait and replacement placeholder logo (original binary logo not accessible via connector). Not a screenshot of production or authenticated preview. Generated real PNG 1011x638, 105949 bytes; A4 one-page PDF 63433 bytes, card embedded image rectangle 85.725 x 53.975 mm vs target 85.60 x 53.98 mm, difference +0.125/-0.005 mm. PDF page 209.889 x 297.011 mm. 375px browser viewport had no horizontal overflow, card width 327px. Inspected rendered PNG and PDF page; no visible clipping with short English sample. No Myanmar-name rendering, actual official logo, app-level CSS, mobile device, PNG save click, physical printer or Auth/SQL/Storage integration tested. The local output fixture is clearly SAMPLE / NOT VALID. Physical print at 100% (disable fit-to-page) and ruler measurement remain required.
+
+Release blocked: actual student account and photo upload workflows, private bucket, SQL integration and authorized real card rendering/export, status transition and reissue/revocation policy, backup of photos, security tests and school approval. Do not use real student records or issue official cards before these prerequisites. No production writes or paid cloud creation.

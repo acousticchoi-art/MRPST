@@ -6,9 +6,10 @@ import Link from "next/link";
 import { authFailure, loginFeedback } from "@/lib/auth/login-feedback";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-export default function StudentLoginForm({ locale }: { locale: string }) {
+export default function StudentLoginForm({ locale, studentNumberReview=false }: { locale: string; studentNumberReview?: boolean }) {
   const my = locale === "my";
   const t = locale==="en"?{"title":"Student Login","intro":"Sign in using the email and password issued by the school.","email":"Email","password":"Password","submit":"Sign in","loading":"Signing in…","staff":"Staff Login","service":"Authentication service is unavailable.","only":"This is not a student account. Use the staff login.","fail":"Unable to sign in."}:my ? { title: "ကျောင်းသား ဝင်ရောက်ရန်", intro: "ကျောင်းမှ ထုတ်ပေးထားသော အီးမေးလ်နှင့် စကားဝှက်ကို အသုံးပြု၍ ဝင်ရောက်ပါ။", email: "အီးမေးလ်", password: "စကားဝှက်", submit: "ဝင်ရောက်ရန်", loading: "ဝင်ရောက်နေသည်…", staff: "ဝန်ထမ်း ဝင်ရောက်ရန်", service: "ဝင်ရောက်မှုစနစ်ကို စစ်ဆေးပါ။", only: "ကျောင်းသားအကောင့်သာ ဝင်ရောက်နိုင်ပါသည်။ ဝန်ထမ်းဝင်ရောက်မှုကို အသုံးပြုပါ။", fail: "ဝင်ရောက်၍ မရပါ။" } : { title: "학생 로그인", intro: "학교에서 발급받은 이메일과 비밀번호로 로그인하세요.", email: "이메일", password: "비밀번호", submit: "학생 로그인", loading: "로그인 중…", staff: "임직원 로그인", service: "로그인 서비스 설정을 확인해 주세요.", only: "학생 전용 계정이 아닙니다. 임직원 로그인 화면을 이용해 주세요.", fail: "로그인할 수 없습니다." };
+  const reviewLabels=locale==="en"?{intro:"Sign in with your student number and school-issued password.",number:"Student number",invalid:"Check your student number and password.",unavailable:"Sign-in is unavailable. Please try again later."}:my?{intro:"ကျောင်းသားနံပါတ်နှင့် ကျောင်းမှ ထုတ်ပေးထားသော စကားဝှက်ဖြင့် ဝင်ရောက်ပါ။",number:"ကျောင်းသားနံပါတ်",invalid:"ကျောင်းသားနံပါတ်နှင့် စကားဝှက်ကို စစ်ဆေးပါ။",unavailable:"ဝင်ရောက်မှုစနစ်ကို ယခု အသုံးပြု၍ မရပါ။ နောက်မှ ထပ်ကြိုးစားပါ။"}:{intro:"학번과 학교에서 발급받은 비밀번호로 로그인하세요.",number:"학번",invalid:"학번과 비밀번호를 확인해 주세요.",unavailable:"로그인 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요."};
   const showLabel = locale==="en"?"Show":my?"ပြရန်":"보기";
   const hideLabel = locale==="en"?"Hide":my?"ဖျောက်ရန်":"숨기기";
   const passwordHelp = locale==="en"?"Forgot your password? Contact the school administrator to reset it.":my?"စကားဝှက် မေ့နေပါသလား။ ပြန်လည်သတ်မှတ်ရန် ကျောင်းအုပ်ချုပ်ရေးတာဝန်ခံကို ဆက်သွယ်ပါ။":"비밀번호를 잊으셨다면 학교 관리자에게 재설정을 요청하세요.";
@@ -20,7 +21,7 @@ export default function StudentLoginForm({ locale }: { locale: string }) {
     if(submitting.current)return;
     setError("");
     const supabase = createSupabaseBrowserClient();
-    if (!supabase) {
+    if (!supabase && !studentNumberReview) {
       setError(t.service);
       return;
     }
@@ -28,6 +29,13 @@ export default function StudentLoginForm({ locale }: { locale: string }) {
     setBusy(true);
     let navigating=false;
     try {
+      if(studentNumberReview){
+        const response=await fetch("/api/student/login-review",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify({student_number:email.trim(),password})});
+        const data=await response.json().catch(()=>null);
+        if(!response.ok||data?.ok!==true){setError(response.status===401||response.status===400?reviewLabels.invalid:reviewLabels.unavailable);return;}
+        setPassword("");router.replace(`/${locale}/student`);router.refresh();navigating=true;return;
+      }
+      if(!supabase){setError(t.service);return;}
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
         setError(authFailure(error, locale));
@@ -62,5 +70,5 @@ export default function StudentLoginForm({ locale }: { locale: string }) {
       if(!navigating){submitting.current=false;setBusy(false);}
     }
   }
-  return <main className="login-wrap"><section className="login-card"><div style={{display:"flex",justifyContent:"flex-end"}}><LanguageSwitcher locale={locale==="en"?"en":my?"my":"ko"}/></div><Link href={`/${locale}`} className="brand"><span className="brand-logo"><img src="/mrpst-logo.png" alt="MRPST"/></span><span>MRPST<small>{locale==="en"?"Student Portal":my?"ကျောင်းသား စာမျက်နှာ":"학생 포털"}</small></span></Link><span className="eyebrow">{locale==="en"?"Student Access":my?"ကျောင်းသား ဝင်ရောက်မှု":"학생 전용"}</span><h1>{t.title}</h1><p className="login-intro">{t.intro}</p><form onSubmit={submit} className="login-form"><label>{t.email}<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label><label>{t.password}<span style={{display:"flex",gap:8,alignItems:"center"}}><input style={{flex:1,minWidth:0}} type={showPassword?"text":"password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /><button type="button" className="btn secondary" style={{minHeight:48,flexShrink:0,padding:"0 12px"}} aria-pressed={showPassword} aria-label={showPassword?`${t.password} ${hideLabel}`:`${t.password} ${showLabel}`} onClick={()=>setShowPassword(v=>!v)}>{showPassword?hideLabel:showLabel}</button></span></label>{error && <p className="login-error" role="alert">{error}</p>}<button className="btn primary login-submit" disabled={busy}>{busy ? t.loading : t.submit}</button></form><p className="login-foot">{passwordHelp}</p><p className="login-foot"><Link href={`/${locale}/login`}>{t.staff}</Link></p></section></main>;
+  return <main className="login-wrap"><section className="login-card"><div style={{display:"flex",justifyContent:"flex-end"}}><LanguageSwitcher locale={locale==="en"?"en":my?"my":"ko"}/></div><Link href={`/${locale}`} className="brand"><span className="brand-logo"><img src="/mrpst-logo.png" alt="MRPST"/></span><span>MRPST<small>{locale==="en"?"Student Portal":my?"ကျောင်းသား စာမျက်နှာ":"학생 포털"}</small></span></Link><span className="eyebrow">{locale==="en"?"Student Access":my?"ကျောင်းသား ဝင်ရောက်မှု":"학생 전용"}</span><h1>{t.title}</h1><p className="login-intro">{studentNumberReview?reviewLabels.intro:t.intro}</p><form onSubmit={submit} className="login-form"><label>{studentNumberReview?reviewLabels.number:t.email}<input type={studentNumberReview?"text":"email"} inputMode={studentNumberReview?"numeric":"email"} maxLength={studentNumberReview?5:undefined} pattern={studentNumberReview?"[0-9]{4,5}":undefined} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label><label>{t.password}<span style={{display:"flex",gap:8,alignItems:"center"}}><input style={{flex:1,minWidth:0}} type={showPassword?"text":"password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /><button type="button" className="btn secondary" style={{minHeight:48,flexShrink:0,padding:"0 12px"}} aria-pressed={showPassword} aria-label={showPassword?`${t.password} ${hideLabel}`:`${t.password} ${showLabel}`} onClick={()=>setShowPassword(v=>!v)}>{showPassword?hideLabel:showLabel}</button></span></label>{error && <p className="login-error" role="alert">{error}</p>}<button className="btn primary login-submit" disabled={busy}>{busy ? t.loading : t.submit}</button></form><p className="login-foot">{passwordHelp}</p><p className="login-foot"><Link href={`/${locale}/login`}>{t.staff}</Link></p></section></main>;
 }

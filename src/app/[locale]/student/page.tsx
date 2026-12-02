@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import StudentSignOut from "./StudentSignOut";
+import {studentCardReviewEnabled} from "@/lib/auth/student-card-review";
 import StudentRecords, {type Grade,type Timetable,type Loan} from "./StudentRecords";
 
 type PortalData = { student: { student_number: string; full_name: string; program: string | null; current_semester: number | null; admission_year: number | null; student_status: string }; grades: Grade[]; timetable: Timetable[]; loans?: Loan[]; library_linked?: boolean };
@@ -46,6 +47,7 @@ export default async function StudentPortal({ params }: { params: Promise<{ loca
         <div><span>{t.admission}</span><strong>{portal.student.admission_year ?? "—"}</strong></div>
         <div><span>{t.status}</span><strong>{statusLabels[portal.student.student_status]??portal.student.student_status}</strong></div>
       </div>
+      {studentCardReviewEnabled()&&portal.student.student_status==="active"&&<Link className="btn secondary" prefetch={false} href={`/${locale}/student/id-card-review`}>{locale==="en"?"My student ID (review)":my?"ကျောင်းသားကတ် နမူနာ":"내 학생증 (검토)"}</Link>}
       <StudentRecords locale={locale} labels={t} days={days} grades={portal.grades} timetable={portal.timetable} loans={portal.loans} libraryLinked={portal.library_linked} today={today} weekday={weekday}/>
     </section>
   </main>;

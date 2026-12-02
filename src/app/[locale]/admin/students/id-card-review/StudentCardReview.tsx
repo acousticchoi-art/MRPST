@@ -29,13 +29,13 @@ function renderSample(logo:HTMLImageElement):string{
  return canvas.toDataURL("image/png");
 }
 export default function StudentCardReview({locale}:{locale:string}){
- const [src,setSrc]=useState("");const [failed,setFailed]=useState(false);
+ const [src,setSrc]=useState("");const [failed,setFailed]=useState(false);const [imageReady,setImageReady]=useState(false);
  useEffect(()=>{let active=true;const logo=new Image();logo.onload=()=>{if(!active)return;try{setSrc(renderSample(logo));}catch{setFailed(true);}};logo.onerror=()=>{if(active)setFailed(true);};logo.src="/mrpst-logo.png";return()=>{active=false;};},[]);
  const t=locale==="ko"?{title:"학생증 디자인 검토",back:"학생 관리로 돌아가기",note:"가상 학생 정보로 제작한 견본입니다. 공식 발급본이 아닙니다.",download:"견본 PNG 저장",print:"견본 인쇄 / PDF 저장",wait:"견본 생성 중…",error:"로고 또는 이미지 생성에 실패했습니다. 페이지를 다시 열어 주세요.",scale:"A4 · 100% 실제 크기 · 맞춤 인쇄 끄기 · 85.60 × 53.98mm"}:locale==="my"?{title:"ကျောင်းသားကတ် နမူနာ",back:"ကျောင်းသားစာရင်းသို့",note:"နမူနာသာဖြစ်သည်။ တရားဝင်ကတ် မဟုတ်ပါ။",download:"နမူနာ PNG သိမ်းရန်",print:"နမူနာ ပုံနှိပ်ရန် / PDF",wait:"နမူနာ ပြင်ဆင်နေသည်…",error:"ပုံဖန်တီး၍ မရပါ။ ထပ်မံကြိုးစားပါ။",scale:"A4 · 100% · 85.60 × 53.98mm"}:{title:"Student ID card design review",back:"Back to student management",note:"Synthetic design sample only. Not an issued student ID.",download:"Download sample PNG",print:"Print sample / Save PDF",wait:"Preparing sample…",error:"Unable to create sample image. Reload the page.",scale:"A4 · actual size 100% · disable fit-to-page · 85.60 × 53.98mm"};
  return <main className="idcard-review">
   <div className="idcard-controls"><Link href={`/${locale}/admin/students`}>{t.back}</Link><h1>{t.title}</h1><p>{t.note}</p>
-   {src?<div className="idcard-actions"><a className="btn primary" href={src} download="MRPST-student-id-SAMPLE.png">{t.download}</a><button type="button" className="btn secondary" onClick={()=>window.print()}>{t.print}</button></div>:<p role="status">{failed?t.error:t.wait}</p>}<p>{t.scale}</p>
+   {src?<div className="idcard-actions"><a className="btn primary" href={src} download="MRPST-student-id-SAMPLE.png">{t.download}</a><button type="button" className="btn secondary" disabled={!imageReady} onClick={()=>{if(imageReady)window.print();}}>{t.print}</button></div>:<p role="status">{failed?t.error:t.wait}</p>}<p>{t.scale}</p>
   </div>
-  {src&&<div className="idcard-print-sheet"><img className="idcard-sample-image" src={src} alt="MRPST synthetic student ID card, SAMPLE NOT VALID" width={W} height={H}/></div>}
+  {src&&<div className="idcard-print-sheet"><img className="idcard-sample-image" src={src} onLoad={()=>setImageReady(true)} onError={()=>{setImageReady(false);setFailed(true);setSrc("");}} alt="MRPST synthetic student ID card, SAMPLE NOT VALID" width={W} height={H}/></div>}
  </main>;
 }

@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { issueStudentAccountReview } from "./student-issuance-review.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -63,6 +64,16 @@ Deno.serve(async (req: Request) => {
   if (profile?.is_active !== true) return json({ error: "활성 계정이 필요합니다." }, 403);
   try {
     const body = await req.json();
+    // Isolated review endpoint only. Never enable until SQL and Auth tests pass.
+    if (body.action === "create_student_review") {
+      if (Deno.env.get("MRPST_STUDENT_ISSUANCE_REVIEW_ENABLED") !== "true") {
+        return json({ error: "Student issuance review is disabled." }, 503);
+      }
+      const { data, error } = await admin.rpc("mrpst_can_manage_module", { target_user: caller.id, target_module: "students" });
+      if (error || data !== true) return json({ error: "학생 계정 발급 권한이 필요합니다." }, 403);
+      const reviewed = await issueStudentAccountReview(admin, caller.id, body);
+      return json(reviewed.body, reviewed.status);
+    }
     if (body.action === "create_student") {
       const { data, error } = await admin.rpc("mrpst_can_manage_module", { target_user: caller.id, target_module: "students" });
       if (error || data !== true) return json({ error: "학생 계정 발급 권한이 필요합니다." }, 403);

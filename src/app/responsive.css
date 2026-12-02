@@ -577,7 +577,7 @@
     overflow-wrap: anywhere;
   }
 
-  .student-directory-table td:is(:nth-child(1), :nth-child(6)) { display: none; }
+  .student-directory-table td:nth-child(1) { display: none; }
   .student-directory-table td:nth-child(5) { grid-column: 1 / 3; grid-row: 2; }
   .student-directory-table .student-directory-mobile-number { display: inline; }
   .student-directory-table .student-directory-mobile-number + span:not(:empty)::before { content: " · "; }

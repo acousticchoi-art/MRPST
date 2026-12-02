@@ -3,6 +3,8 @@
  --mrpst-brand:#173c55;--mrpst-brand-deep:#102d42;--mrpst-accent:#b99a61;
  --mrpst-text:#26343d;--mrpst-muted:#687782;--mrpst-surface:#fff;--mrpst-canvas:#f5f7f8;
  --mrpst-border:#e5eaee;--mrpst-radius-sm:6px;--mrpst-radius-md:10px;--mrpst-radius-lg:14px;
+ --mrpst-action-height:38px;--mrpst-row-control-height:34px;
+ --mrpst-row-control-text:13px;--mrpst-row-select-text:13px;
  --mrpst-shadow-panel:0 3px 14px rgba(20,42,58,.035);--mrpst-focus:0 0 0 3px rgba(23,60,85,.15);
 }
 
@@ -37,7 +39,7 @@
  outline:none;box-shadow:var(--mrpst-focus);
 }
 
-/* Shared controls: module styles retain their own padding, dimensions and grid. */
+/* Form layout belongs to each module. Action and row control sizes are shared. */
 .admin :is(input,select,textarea){
  color:var(--mrpst-text);background-color:var(--mrpst-surface);
  border-color:var(--mrpst-border);border-radius:var(--mrpst-radius-sm);
@@ -79,3 +81,42 @@
  .facility-table-wrap,.library-table-wrap,.meeting-table-wrap,.settings-table-wrap,
  .table-wrap,[class$="-table-wrap"]
 ){display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+
+
+/* Buttons and native selects embedded in a record use one compact size. */
+:is(.admin .content,.student-detail-floating) :is(.admin-list-table,.student-grade-edit-table) td
+  :is(button,select):not(.admin-search-select *) {
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+  min-height:var(--mrpst-row-control-height);
+  padding-block:4px;
+  padding-inline:9px;
+  font-size:var(--mrpst-row-control-text);
+  line-height:1.4;
+}
+
+:is(.admin .content,.student-detail-floating) :is(.admin-list-table,.student-grade-edit-table) td select {
+  width:auto;
+  height:var(--mrpst-row-control-height);
+  padding-inline-end:28px;
+  background-color:var(--mrpst-surface);
+  color:var(--mrpst-brand);
+  font-family:inherit;
+  border:1px solid var(--mrpst-border);
+  border-radius:var(--mrpst-radius-sm);
+  background-position:right 8px center;
+  background-size:12px;
+  font-size:var(--mrpst-row-select-text);
+}
+
+@media(max-width:760px) {
+  :root {
+    --mrpst-row-control-height:44px;
+    --mrpst-row-select-text:16px;
+  }
+}
+
+@media(max-width:650px) {
+  :root { --mrpst-action-height:44px; }
+}

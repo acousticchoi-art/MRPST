@@ -1030,8 +1030,8 @@ input,select,textarea,button{max-width:100%}
 
 
 /* Global admin form controls: consistent sizing and visual language */
-.module-page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea),
-.admin-main .content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea){
+.module-page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select:not(:where(.admin-list-table td *, .student-grade-edit-table td *)),textarea),
+.admin-main .content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select:not(:where(.admin-list-table td *, .student-grade-edit-table td *)),textarea){
   box-sizing:border-box;
   min-width:0;
   max-width:100%;
@@ -2185,7 +2185,7 @@ input,select,textarea,button{max-width:100%}
 .admin-main .content button:focus-visible{outline:0;box-shadow:0 0 0 3px rgba(72,112,139,.24)}
 .admin-main .content button:disabled{cursor:not-allowed}
 .admin-main .content :is(.finance-table,.student-table,.academics-table,.facility-table,.library-table,.settings-table) button:not(.finance-primary):not(.student-primary):not(.academics-primary):not(.facility-primary):not(.library-primary):not(.settings-primary){
-  min-height:32px;padding:6px 10px;border:1px solid #d6e0e6;border-radius:7px;background:#fff;color:#25485d;font-size:11px;font-weight:650;
+  border:1px solid #d6e0e6;border-radius:7px;background:#fff;color:#25485d;font-weight:650;
 }
 .admin-main .content :is(.finance-table,.student-table,.academics-table,.facility-table,.library-table,.settings-table) button:not(:disabled):hover{background:#edf4f7;border-color:#9cb3c1;transform:translateY(-1px)}
 .admin-main .content :is(.facility-delete-action,.website-notice-actions .danger,.settings-activate button){border-color:#e5c2bd!important;background:#fff7f5!important;color:#a33f36!important}
@@ -2222,7 +2222,6 @@ input,select,textarea,button{max-width:100%}
 .student-detail-floating{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;touch-action:auto}
 .student-detail-toolbar .student-status-select select{min-width:145px;padding-right:44px;background-position:right 14px center}
 .admin-main .content select,.student-modal select{padding-right:44px;background-position:right 14px center}
-.student-enrollment-status-select{min-width:118px;min-height:36px;padding:7px 42px 7px 10px!important;border:1px solid #cbd8df;border-radius:7px;background-color:#fff;background-position:right 12px center!important;color:#244b62;font:inherit;font-size:.78rem;font-weight:700}
 
 /* Preserve native horizontal table gestures and fit the visible mobile viewport. */
 .student-detail-floating .student-table-wrap{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
@@ -2232,18 +2231,14 @@ input,select,textarea,button{max-width:100%}
  .student-detail-floating{box-sizing:border-box;width:100%;height:auto;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);scrollbar-gutter:auto}
  .student-detail-floating .student-detail-close{width:44px;height:44px}
  .student-detail-floating .student-detail-tabs button,.student-detail-primary-actions button,.student-detail-primary-actions .student-certificate-link{min-height:44px}
- .student-detail-floating .student-enrollment-status-select{min-height:44px}
 }
 
 /* Common fallback for unclassified admin actions; existing semantic styles take precedence. */
 :where(.admin-main .content,.student-detail-floating) button:where(:not([class])){
  appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;
- min-height:38px;padding:8px 13px;border:1px solid #d6e0e6;border-radius:7px;
+ min-height:var(--mrpst-action-height);padding:8px 13px;border:1px solid #d6e0e6;border-radius:7px;
  background:#fff;color:#173c55;font-family:inherit;font-size:13px;font-weight:650;line-height:1.4;text-align:center;cursor:pointer;
 }
 :where(.admin-main .content,.student-detail-floating) button:where(:not([class]):not(:disabled):hover){background:#edf4f7;border-color:#9cb3c1}
 :where(.admin-main .content,.student-detail-floating) button:where(:disabled){cursor:not-allowed;opacity:.55}
 :where(.admin-main .content,.student-detail-floating) button:where(:focus-visible){outline:2px solid #173c55;outline-offset:3px}
-@media(max-width:650px){
- :where(.admin-main .content,.student-detail-floating) button:where(:not([class])){min-height:44px}
-}

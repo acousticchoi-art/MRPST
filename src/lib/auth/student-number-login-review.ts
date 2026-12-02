@@ -3,10 +3,7 @@ import {supabaseUrl} from "@/lib/supabase/config";
 
 export function studentNumberLoginReviewEnabled(){
   if(process.env.MRPST_STUDENT_NUMBER_LOGIN_REVIEW_ENABLED!=="true")return false;
-  try{
-    const u=new URL(supabaseUrl);
-    return u.protocol==="http:"&&["127.0.0.1","localhost","[::1]"].includes(u.hostname)&&u.port==="54321"&&!u.username&&!u.password;
-  }catch{return false;}
+  return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):54321\/?$/.test(supabaseUrl);
 }
 export function normalizeStudentNumber(input:unknown):string|null{
   if(typeof input!=="string")return null;

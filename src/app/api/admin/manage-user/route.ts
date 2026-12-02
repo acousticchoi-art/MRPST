@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {createSupabaseServerClient} from "@/lib/supabase/server";
+import {studentNumberLoginReviewEnabled} from "@/lib/auth/student-number-login-review";
 import {supabaseAnonKey,supabaseUrl,isSupabaseConfigured} from "@/lib/supabase/config";
 
 export const dynamic="force-dynamic";
@@ -15,6 +16,9 @@ export async function POST(request:NextRequest){
   if(sessionError||!session?.access_token)return NextResponse.json({error:"로그인 세션이 만료되었습니다. 다시 로그인해 주세요."},{status:401});
   let body:unknown;
   try{body=await request.json();}catch{return NextResponse.json({error:"요청 형식이 올바르지 않습니다."},{status:400});}
+  if(body&&typeof body==="object"&&"action" in body&&body.action==="create_student_review"){
+    if(!studentNumberLoginReviewEnabled()||!["localhost","127.0.0.1","[::1]"].includes(request.nextUrl.hostname)||request.headers.get("origin")!==request.nextUrl.origin)return NextResponse.json({error:"Local review disabled."},{status:403});
+  }
   try{
     const response=await fetch(`${supabaseUrl}/functions/v1/admin-manage-user`,{
       method:"POST",

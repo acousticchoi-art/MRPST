@@ -28,6 +28,11 @@ export async function POST(req:NextRequest){
  const admin=createClient(supabaseUrl,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const actor=access.user.id;
  try{
+  if(req.headers.get("x-mrpst-action")==="status"){
+   const result=await admin.rpc("mrpst_student_card_admin_status_review",{p_actor:actor,p_student:student});
+   if(result.error||!["issued","not_issued","needs_review","unavailable"].includes(result.data?.status))return pending();
+   return reply(200,result.data);
+  }
   if(req.headers.get("x-mrpst-action")==="photo"){
    const photo=req.headers.get("x-mrpst-photo-id")??"";
    if(!uuid.test(photo)||!["image/jpeg","image/png","image/webp"].includes(req.headers.get("content-type")??""))return reply(400,{status:"invalid_request"});

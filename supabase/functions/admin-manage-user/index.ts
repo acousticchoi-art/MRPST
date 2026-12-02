@@ -12,6 +12,12 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// The review action must fail closed even when called directly, bypassing Next.
+// Local Supabase CLI may use its internal kong gateway. Confirm actual local URL during setup.
+function studentIssuanceLocalReviewEnabled(flag: string | undefined, url: string) {
+  return flag === "true" && /^http:\/\/(?:(?:127\.0\.0\.1|localhost|\[::1\]):54321|kong:8000)\/?$/.test(url);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -66,11 +72,12 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     // Isolated review endpoint only. Never enable until SQL and Auth tests pass.
     if (body.action === "create_student_review") {
-      if (Deno.env.get("MRPST_STUDENT_ISSUANCE_REVIEW_ENABLED") !== "true") {
+      if (!studentIssuanceLocalReviewEnabled(Deno.env.get("MRPST_STUDENT_ISSUANCE_REVIEW_ENABLED"), url)) {
         return json({ error: "Student issuance review is disabled." }, 503);
       }
       const { data, error } = await admin.rpc("mrpst_can_manage_module", { target_user: caller.id, target_module: "students" });
       if (error || data !== true) return json({ error: "학생 계정 발급 권한이 필요합니다." }, 403);
+      if (callerRoles.includes("student")) return json({ error: "Student manager required." }, 403);
       const reviewed = await issueStudentAccountReview(admin, caller.id, body);
       return json(reviewed.body, reviewed.status);
     }

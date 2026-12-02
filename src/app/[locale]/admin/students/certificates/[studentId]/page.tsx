@@ -1,3 +1,4 @@
+import {formatGpa, gradeForScore, gpaText} from "@/lib/academic-gpa";
 import {englishDisplay} from "@/lib/english-display";
 import "./certificate.css";
 import Link from "next/link";
@@ -95,6 +96,8 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
    }
    }
  }
+ const gpaLabels=gpaText[lang];
+ const gpaCourses=(group:TermGroup)=>group.courses.filter(course=>course.status==="enrolled"||course.status==="completed");
  const printable=valid&&(kind!=="transcript"||(!transcriptError&&termGroups.length>0));
  const title=typeTitle[lang][kind];
  const date=new Intl.DateTimeFormat(lang==="ko"?"ko-KR":lang==="my"?"my-MM":"en-GB",{timeZone:"Asia/Yangon",year:"numeric",month:"long",day:"numeric"}).format(new Date());
@@ -118,11 +121,13 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
         termGroups.length===0?<p className="student-transcript-empty">{transcriptText.empty}</p>:
         termGroups.map(group=><section className="student-transcript-term" key={group.id}>
           <h2>{group.year??"—"} · {group.name}</h2>
-          <table><thead><tr><th>{transcriptText.code}</th><th>{transcriptText.course}</th><th>{transcriptText.credit}</th><th>{transcriptText.score}</th><th>{transcriptText.grade}</th><th>{transcriptText.status}</th></tr></thead>
-          <tbody>{group.courses.map((course,i)=><tr key={i}><td>{course.courseCode}</td><td>{course.courseName}</td><td>{course.credits??"—"}</td><td>{course.score??transcriptText.pending}</td><td>{course.grade??transcriptText.pending}</td><td>{course.status==="withdrawn"?transcriptText.withdrawn:course.status==="completed"?transcriptText.complete:course.status==="enrolled"?transcriptText.enrolled:(course.status||transcriptText.notSet)}</td></tr>)}</tbody>
+          <table><thead><tr><th>{transcriptText.code}</th><th>{transcriptText.course}</th><th>{transcriptText.credit}</th><th>{transcriptText.score}</th><th>{transcriptText.grade}</th><th>{gpaLabels.course}</th><th>{transcriptText.status}</th></tr></thead>
+          <tbody>{group.courses.map((course,i)=>{const grade=gradeForScore(course.score);return <tr key={i}><td>{course.courseCode}</td><td>{course.courseName}</td><td>{course.credits??"—"}</td><td>{course.score??transcriptText.pending}</td><td>{grade?.letter??course.grade??transcriptText.pending}</td><td>{grade?.points.toFixed(1)??"—"}</td><td>{course.status==="withdrawn"?transcriptText.withdrawn:course.status==="completed"?transcriptText.complete:course.status==="enrolled"?transcriptText.enrolled:(course.status||transcriptText.notSet)}</td></tr>;})}</tbody>
           </table>
           <p className="student-transcript-total">{transcriptText.subtotal}: {group.courses.filter(c=>c.status!=="withdrawn"&&c.credits!==null).reduce((sum,c)=>sum+(c.credits??0),0).toLocaleString("en-US",{maximumFractionDigits:2})}</p>
+          <p className="student-transcript-total">{gpaLabels.semester} · {formatGpa(gpaCourses(group))}</p>
         </section>)}
+       {!transcriptError&&termGroups.length>0&&<p className="student-transcript-total">{gpaLabels.cumulative} · {formatGpa(termGroups.flatMap(gpaCourses))}</p>}
        <p className="student-transcript-note">{transcriptText.note}</p>
      </div>:<p className="student-cert-statement">{t.body[kind]}</p>}
     <p className="student-cert-date">{t.date}: {date}</p>

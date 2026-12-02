@@ -1,6 +1,6 @@
 import {usePathname} from "next/navigation";
 import {englishDisplay} from "@/lib/english-display";
-import { useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import {Children, cloneElement, isValidElement, useMemo, useState, type ButtonHTMLAttributes, type ReactElement, type ReactNode, type TableHTMLAttributes} from "react";
 
 type AdminButtonProps = ButtonHTMLAttributes<HTMLButtonElement>;
 
@@ -43,4 +43,35 @@ export function AdminFormActions({close,saving,disabled=false,submit,className="
   const englishUI=usePathname().startsWith("/en/");
   const show=(value:string)=>englishUI?englishDisplay(value):value;
   return <div className={["admin-form-actions",className].filter(Boolean).join(" ")}><AdminButton onClick={close}>{show(cancelLabel)}</AdminButton><AdminButton className={primaryClassName} disabled={saving||disabled} onClick={submit}>{show(saving?savingLabel:submitLabel)}</AdminButton></div>;
+}
+
+type TableElementProps = {children?: ReactNode; colSpan?: number; rowSpan?: number};
+
+function tableElements(children: ReactNode, tag: string) {
+  return Children.toArray(children).filter((child): child is ReactElement<TableElementProps> => isValidElement<TableElementProps>(child) && child.type === tag);
+}
+
+export function AdminListTable({children, className, ...props}: TableHTMLAttributes<HTMLTableElement>) {
+  const head = tableElements(children, "thead")[0];
+  const headerRows = tableElements(head?.props.children, "tr");
+  const headings = tableElements(headerRows[0]?.props.children, "th");
+  const mobile = headerRows.length === 1 && headings.length > 1
+    && headings.every(heading => !heading.props.colSpan && !heading.props.rowSpan);
+
+  return <table {...props} className={[className, mobile && "admin-list-table"].filter(Boolean).join(" ")}>
+    {mobile ? Children.map(children, section => {
+      if (!isValidElement<TableElementProps>(section) || !["tbody", "tfoot"].some(tag => section.type === tag)) return section;
+      return cloneElement(section, {}, Children.map(section.props.children, row => {
+        if (!isValidElement<TableElementProps>(row) || row.type !== "tr") return row;
+        const cells = tableElements(row.props.children, "td");
+        if (cells.length !== headings.length || cells.some(cell => cell.props.colSpan || cell.props.rowSpan)) return row;
+        let column = 0;
+        return cloneElement(row, {}, Children.map(row.props.children, cell => {
+          if (!isValidElement<TableElementProps>(cell) || cell.type !== "td") return cell;
+          const label = headings[column++].props.children;
+          return cloneElement(cell, {}, label ? <span className="admin-list-mobile-label" aria-hidden="true">{label}</span> : null, cell.props.children);
+        }));
+      }));
+    }) : children}
+  </table>;
 }

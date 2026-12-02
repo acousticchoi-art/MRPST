@@ -485,3 +485,98 @@
     min-height: 36px;
   }
 }
+
+.admin-list-mobile-label,
+.student-directory-mobile-number { display: none; }
+
+@media screen and (max-width: 650px) {
+  .student-directory-table > table,
+  table.admin-list-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .student-directory-table > table > thead,
+  table.admin-list-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .student-directory-table > table > tbody,
+  table.admin-list-table > :is(tbody, tfoot) {
+    display: block;
+  }
+
+  table.admin-list-table > :is(tbody, tfoot) > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e4eaee;
+  }
+
+  table.admin-list-table > :is(tbody, tfoot) > tr > :is(td, th) {
+    display: block;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    height: auto;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .facility-maintenance-table.admin-list-table td:nth-child(4) {
+    min-width: 0;
+    max-width: none;
+  }
+
+  table.admin-list-table > :is(tbody, tfoot) > tr > :is([colspan], :only-child) {
+    grid-column: 1 / -1;
+  }
+
+  table.admin-list-table :is(button, input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .admin-list-mobile-label {
+    display: block;
+    margin-bottom: 2px;
+    color: #586c79;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .student-directory-table > table > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) max-content;
+    align-items: start;
+    gap: 6px 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e4eaee;
+  }
+
+  .student-directory-table > table > tbody > tr > td {
+    height: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .student-directory-table td:is(:nth-child(1), :nth-child(6)) { display: none; }
+  .student-directory-table td:nth-child(5) { grid-column: 1 / 3; grid-row: 2; }
+  .student-directory-table .student-directory-mobile-number { display: inline; }
+  .student-directory-table .student-directory-mobile-number + span:not(:empty)::before { content: " · "; }
+}

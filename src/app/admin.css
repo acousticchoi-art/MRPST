@@ -815,7 +815,7 @@ input,select,textarea,button{max-width:100%}
   .student-layout{grid-template-columns:minmax(0,1fr)!important}
   .student-roster-list{max-height:260px}
   .student-tabs,.facility-tabs,.meeting-tabs,.academic-tabs,.library-tabs{
-    display:flex!important;overflow-x:auto!important;overscroll-behavior-x:contain;
+    display:flex;overflow-x:auto;overscroll-behavior-x:contain;
     white-space:nowrap;scrollbar-width:thin;max-width:100%;
   }
   .student-tabs button,.facility-tabs button,.meeting-tabs button,

@@ -373,8 +373,9 @@
   .student-portal .student-summary strong{font-size:15px}
   .student-portal .student-table{min-width:540px}
   .student-portal .top-action,.student-portal .language-trigger{min-height:40px}
-  .login-wrap{padding:16px}
+  .login-wrap{padding:16px;grid-template-columns:minmax(0,1fr)}
   .login-card{box-sizing:border-box;min-width:0;max-width:100%}
+  .login-card .login-form,.login-card .login-form label{grid-template-columns:minmax(0,1fr);min-width:0}
   .login-card .login-form input{font-size:16px;min-width:0;max-width:100%;box-sizing:border-box}
 }
 
@@ -579,4 +580,57 @@
   .student-directory-table td:nth-child(5) { grid-column: 1 / 3; grid-row: 2; }
   .student-directory-table .student-directory-mobile-number { display: inline; }
   .student-directory-table .student-directory-mobile-number + span:not(:empty)::before { content: " · "; }
+}
+
+/* Keep translated tab labels inside their own touch targets on phones. */
+@media screen and (max-width: 650px) {
+  :is(.admin .content, .student-detail-floating) :is(
+    .academics-tabs, .finance-tabs, .finance-view-switch, .student-tabs,
+    .student-directory-switch, .student-detail-tabs, .library-tabs,
+    .facility-tabs, .settings-tabs, .meeting-tabs, .meeting-detail-tabs,
+    .website-tabs, .grade-task-tabs
+  ) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: visible;
+  }
+
+  :is(.admin .content, .student-detail-floating) :is(
+    .academics-tabs, .finance-tabs, .finance-view-switch, .student-tabs,
+    .student-directory-switch, .student-detail-tabs, .library-tabs,
+    .facility-tabs, .settings-tabs, .meeting-tabs, .meeting-detail-tabs,
+    .website-tabs, .grade-task-tabs
+  ) > button {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    height: auto;
+    padding-inline: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    text-align: center;
+  }
+
+  .admin .content .academics-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .academics-stats article {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .admin .content :is(.finance-filter, .academics-filter-row, .settings-toolbar, .student-directory-filters)
+    :is(input, select, textarea) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
 }

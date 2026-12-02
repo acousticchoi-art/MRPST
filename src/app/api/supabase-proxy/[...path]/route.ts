@@ -16,7 +16,9 @@ const requestHeaders=[
 ];
 const responseHeaders=[
   "content-type","content-range","accept-ranges","etag","last-modified",
-  "preference-applied","content-profile","cache-control","location","retry-after"
+  "preference-applied","content-profile","cache-control","location","retry-after",
+  // Auth SDK uses this response header to read structured error codes.
+  "x-supabase-api-version"
 ];
 
 async function proxy(request:NextRequest,{params}:{params:Promise<{path:string[]}>}){

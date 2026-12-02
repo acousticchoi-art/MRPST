@@ -99,7 +99,7 @@
 :is(.admin .content,.student-detail-floating) :is(.admin-list-table,.student-grade-edit-table) td select {
   width:auto;
   height:var(--mrpst-row-control-height);
-  padding-inline-end:28px;
+  padding-inline-end:24px;
   background-color:var(--mrpst-surface);
   color:var(--mrpst-brand);
   font-family:inherit;
@@ -112,11 +112,56 @@
 
 @media(max-width:760px) {
   :root {
-    --mrpst-row-control-height:44px;
-    --mrpst-row-select-text:16px;
+    --mrpst-row-control-height:36px;
+    --mrpst-row-select-text:14px;
   }
 }
 
 @media(max-width:650px) {
   :root { --mrpst-action-height:44px; }
+}
+
+
+/* Shared section buttons for the academic and facilities workspaces. */
+.admin .content :is(.academics-tabs,.facility-tabs) {
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:8px;
+  padding:8px;
+  border:1px solid var(--mrpst-border);
+  border-radius:var(--mrpst-radius-md);
+  background:var(--mrpst-canvas);
+}
+.admin .content :is(.academics-tabs,.facility-tabs)>button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  min-height:var(--mrpst-action-height);
+  padding:8px;
+  border:1px solid var(--mrpst-border);
+  border-radius:var(--mrpst-radius-sm);
+  background:var(--mrpst-surface);
+  color:var(--mrpst-brand);
+  font-size:13px;
+  font-weight:650;
+  line-height:1.4;
+  text-align:center;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.admin .content :is(.academics-tabs,.facility-tabs)>button:is(.active,.selected) {
+  border-color:var(--mrpst-brand);
+  background:var(--mrpst-brand);
+  color:#fff;
+}
+.admin .content :is(.academics-tabs,.facility-tabs)>button:not(:is(.active,.selected,:disabled)):hover {
+  border-color:#8da5b4;
+  background:#f8fbfc;
+}
+@media(max-width:900px) {
+  .admin .content :is(.academics-tabs,.facility-tabs) {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.admin .content .academics-subtabs {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));
 }

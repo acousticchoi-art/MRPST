@@ -1,4 +1,5 @@
 "use client";
+import {recordWorkflow, workflowFailure} from "@/lib/workflow-metrics";
 import {readAdminJson} from "@/lib/admin-read";
 import {englishDisplay} from "@/lib/english-display";
 
@@ -130,6 +131,12 @@ export default function StudentModule(){
  const displayStudentName=(s:Student)=>locale==="en"?(s.full_name_en||s.full_name):locale==="my"?(s.full_name_my||s.full_name):s.full_name;
  const admissionYears=useMemo(()=>Array.from(new Set(students.map(s=>s.admission_year).filter((year):year is number=>typeof year==="number"))).sort((a,b)=>b-a),[students]);
  const visible=directoryStudents.filter(s=>(!admissionYear||String(s.admission_year)===admissionYear)&&(!search.trim()||[s.student_number,s.full_name,s.full_name_en,s.full_name_my,s.program,s.cohort].some(v=>(v??"").toLowerCase().includes(search.toLowerCase()))));
+ const hasSearchResults=visible.length>0;
+ useEffect(()=>{
+  if(loading||!search.trim())return;
+  const timer=window.setTimeout(()=>recordWorkflow(supabase,"student_search",locale,{outcome:hasSearchResults?"success":"empty"}),750);
+  return()=>window.clearTimeout(timer);
+ },[hasSearchResults,loading,locale,search,supabase]);
  const studentChangeHistory=changeHistory.filter(entry=>entry.student_id===selectedId);
  const studentRecords=records.filter(r=>r.student_id===selectedId),studentAwards=awards.filter(a=>a.student_id===selectedId),studentGraduations=graduations.filter(g=>g.student_id===selectedId),studentStatusHistory=statusHistory.filter(h=>h.student_id===selectedId);
  const recordsByTerm=new Map<string,AcademicRecord[]>();
@@ -174,7 +181,7 @@ export default function StudentModule(){
   finally{setSaving(false);}
 };
  const editGrade=(record:AcademicRecord)=>{if(!record.grade_id&&record.enrollment_status==="withdrawn")return;setGradeError("");setEditingGradeId(record.id);setGradeDraft({score:record.score==null?"":String(record.score),grade:record.grade??"",remarks:record.remarks??""});};
- const saveGrade=async()=>{if(!selected||!editingGradeId||!canManageGrades||!academicMutationsEnabled||saving)return;setSaving(true);setGradeError("");try{const response=await fetch(`/api/admin/students/${encodeURIComponent(selected.id)}/academic-history`,{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({gradeId:studentRecords.find(r=>r.id===editingGradeId)?.grade_id??null,gradeEnrollmentId:editingGradeId,...gradeDraft})});const payload=await response.json().catch(()=>null);if(!response.ok||!payload?.data)throw new Error(payload?.error||(englishUI?"Unable to save the grade.":"성적을 저장하지 못했습니다."));setEditingGradeId("");setNotice(locale==="my"?"ရမှတ် သိမ်းဆည်းပြီးပါပြီ။":englishUI?"Grade saved.":"성적을 저장했습니다.");await loadAcademicHistory(selected.id);}catch(e:any){setGradeError(e?.message||"성적을 저장하지 못했습니다.");}finally{setSaving(false);}};
+ const saveGrade=async()=>{if(!selected||!editingGradeId||!canManageGrades||!academicMutationsEnabled||saving)return;const startedAt=performance.now();setSaving(true);setGradeError("");try{const response=await fetch(`/api/admin/students/${encodeURIComponent(selected.id)}/academic-history`,{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({gradeId:studentRecords.find(r=>r.id===editingGradeId)?.grade_id??null,gradeEnrollmentId:editingGradeId,...gradeDraft})});const payload=await response.json().catch(()=>null);if(!response.ok||!payload?.data)throw new Error(payload?.error||(englishUI?"Unable to save the grade.":"성적을 저장하지 못했습니다."));recordWorkflow(supabase,"grade_save",locale,{outcome:"success"},startedAt);setEditingGradeId("");setNotice(locale==="my"?"ရမှတ် သိမ်းဆည်းပြီးပါပြီ။":englishUI?"Grade saved.":"성적을 저장했습니다.");await loadAcademicHistory(selected.id);}catch(e:any){recordWorkflow(supabase,"grade_save",locale,workflowFailure(e),startedAt);setGradeError(e?.message||"성적을 저장하지 못했습니다.");}finally{setSaving(false);}};
  const enrollmentLabel=(status:string)=>({
   en:{enrolled:"Enrolled",completed:"Completed",withdrawn:"Withdrawn"},
   my:{enrolled:"သင်ယူနေဆဲ",completed:"သင်ယူပြီးဆုံး",withdrawn:"ဘာသာရပ်မှ နုတ်ထွက်"},

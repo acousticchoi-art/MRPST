@@ -1,4 +1,5 @@
 "use client";
+import {recordWorkflow} from "@/lib/workflow-metrics";
 import LanguageSwitcher from "../LanguageSwitcher";
 import {useState,type FormEvent} from "react";
 import {useRouter} from "next/navigation";
@@ -19,6 +20,7 @@ export default function LoginForm({locale}:{locale:string}){
       return;
     }
     setBusy(true);
+    const loginStartedAt=performance.now();
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
@@ -43,6 +45,7 @@ export default function LoginForm({locale}:{locale:string}){
         return;
       }
 
+      recordWorkflow(supabase,"admin_login",locale,{outcome:"success"},loginStartedAt);
       router.replace(`/${locale}/admin`);
       router.refresh();
     } catch {

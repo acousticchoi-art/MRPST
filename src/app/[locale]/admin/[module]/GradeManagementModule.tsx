@@ -1,4 +1,5 @@
 "use client";
+import {recordWorkflow, workflowFailure} from "@/lib/workflow-metrics";
 import {englishDisplay} from "@/lib/english-display";
 import {formatGpa, gradeForScore, gpaText} from "@/lib/academic-gpa";
 import {allRows} from "@/lib/complete-rows";
@@ -217,11 +218,12 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   if(rows.some(x=>!Number.isFinite(x.score)||x.score<0||x.score>100)){setError((englishUI?"Enter a numeric score between 0 and 100.":"점수는 0점부터 100점 사이의 숫자로 입력해 주세요."));return;}
   const changed=rows.filter(row=>{const old=gradeByKey.get(gradeKey(row.student_id,courseId,termId));return !old||old.score===null||old.score===undefined||Number(old.score)!==row.score;});
   if(!changed.length){setNotice((englishUI?"No scores have changed.":"변경된 점수가 없습니다."));return;}
+  const startedAt=performance.now();
   setSaving(true);setError("");setNotice("");
   try{
     if(!currentUserId)throw new Error("로그인 상태를 다시 확인해 주세요.");
-    const {data:saved,error}=await db.rpc("mrpst_save_course_scores",{p_term:termId,p_course:courseId,p_scores:changed.map(row=>({student_id:row.student_id,score:row.score}))});if(error)throw error;if(!Array.isArray(saved)||saved.length!==changed.length||saved.some((row: {student_id:string;course_id:string;term_id:string;score:number})=>!changed.some(expected=>expected.student_id===row.student_id&&expected.course_id===row.course_id&&expected.term_id===row.term_id&&expected.score===row.score)))throw new Error("일부 성적 저장 결과를 확인할 수 없습니다.");setNotice(englishUI?`Saved grades for ${changed.length} students.`:changed.length+"명의 성적을 저장했습니다.");setTermRefreshKey(value=>value+1);onChanged?.();}
-  catch(err:any){setError(err?.message||"성적 저장에 실패했습니다.");}
+    const {data:saved,error}=await db.rpc("mrpst_save_course_scores",{p_term:termId,p_course:courseId,p_scores:changed.map(row=>({student_id:row.student_id,score:row.score}))});if(error)throw error;if(!Array.isArray(saved)||saved.length!==changed.length||saved.some((row: {student_id:string;course_id:string;term_id:string;score:number})=>!changed.some(expected=>expected.student_id===row.student_id&&expected.course_id===row.course_id&&expected.term_id===row.term_id&&expected.score===row.score)))throw new Error("일부 성적 저장 결과를 확인할 수 없습니다.");recordWorkflow(db,"grade_save",locale,{outcome:"success"},startedAt);setNotice(englishUI?`Saved grades for ${changed.length} students.`:changed.length+"명의 성적을 저장했습니다.");setTermRefreshKey(value=>value+1);onChanged?.();}
+  catch(err:any){recordWorkflow(db,"grade_save",locale,workflowFailure(err),startedAt);setError(err?.message||"성적 저장에 실패했습니다.");}
   finally{setSaving(false);}
  };
 

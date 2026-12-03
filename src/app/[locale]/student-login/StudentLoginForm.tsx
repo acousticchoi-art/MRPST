@@ -1,4 +1,5 @@
 "use client";
+import {recordWorkflow} from "@/lib/workflow-metrics";
 import LanguageSwitcher from "../LanguageSwitcher";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,7 @@ export default function StudentLoginForm({ locale }: { locale: string }) {
     submitting.current=true;
     setBusy(true);
     let navigating=false;
+    const loginStartedAt=performance.now();
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
@@ -53,6 +55,7 @@ export default function StudentLoginForm({ locale }: { locale: string }) {
         return;
       }
 
+      recordWorkflow(supabase,"student_login",locale,{outcome:"success"},loginStartedAt);
       router.replace(`/${locale}/student`);
       router.refresh();
       navigating=true;

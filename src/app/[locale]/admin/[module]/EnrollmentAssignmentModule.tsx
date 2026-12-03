@@ -1,4 +1,5 @@
 "use client";
+import {recordWorkflow, workflowFailure} from "@/lib/workflow-metrics";
 import {AdminListTable} from "./AdminUI";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
@@ -71,8 +72,16 @@ export default function EnrollmentAssignmentModule({locale,terms,courses,departm
  const inspect=(h:History,recover=false)=>void run(async()=>{const data=await rpc("history_detail",{p_operation:h.id});if(!Array.isArray(data?.items)||data.state!==h.state)throw new Error(t.previewError);if(recover)setReview({kind:h.state==="applied"?"undo":"redo",operation:h,items:data.items});else setDetail({history:h,items:data.items});});
  const confirm=()=>void run(async()=>{
   if(!editable||!review)return;
-  if(review.kind==="apply")await rpc("apply",{...review.scope,p_expected:review.changes});
-  else await rpc(review.kind,{p_operation:review.operation.id});
+  if(review.kind==="apply"){
+   const startedAt=performance.now();
+   try{
+    await rpc("apply",{...review.scope,p_expected:review.changes});
+    recordWorkflow(db,"enrollment_apply",locale,{outcome:"success"},startedAt);
+   }catch(error){
+    recordWorkflow(db,"enrollment_apply",locale,workflowFailure(error),startedAt);
+    throw error;
+   }
+  }else await rpc(review.kind,{p_operation:review.operation.id});
   setReview(null);setDetail(null);setRefresh(x=>x+1);onChanged();setNotice(t.success);
  });
  const blocked=busy||loading||!!review;

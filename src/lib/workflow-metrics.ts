@@ -17,6 +17,7 @@ export function workflowFailure(error:unknown):Result {
 
 export function recordWorkflow(db:Client, action:Action, locale:string, result:Result, startedAt?:number) {
   if(!db || typeof window==="undefined" || process.env.NODE_ENV!=="production") return;
+  if(window.location.hostname!=="mrpst-school.vercel.app") return;
   const elapsed = startedAt===undefined ? null : Math.max(0,Math.min(120000,Math.round(performance.now()-startedAt)));
   // A monitoring failure must never change the result of a user action.
   void Promise.resolve().then(()=>db.rpc("mrpst_record_workflow",{

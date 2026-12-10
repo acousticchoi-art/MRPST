@@ -635,3 +635,31 @@
     font-size: 16px;
   }
 }
+
+/* Keep the two actions in a mobile form on the same row. */
+@media (max-width: 650px) {
+  .admin .admin-form-actions,
+  .admin .finance-workspace .finance-form-actions:has(> button:nth-child(2):last-child) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .admin .admin-form-actions > button.admin-button,
+  .admin .finance-workspace .finance-form-actions:has(> button:nth-child(2):last-child) > button {
+    grid-column: auto;
+    align-self: stretch;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    max-width: none;
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    margin-inline: 0;
+  }
+}

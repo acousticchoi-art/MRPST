@@ -4,9 +4,10 @@
 .student-cert-toolbar>a{color:#274b62;text-decoration:none;font-size:13px}
 .student-cert-toolbar>strong{font-size:18px;margin-right:auto}
 .student-cert-links{display:flex;flex-wrap:wrap;gap:7px}
-.student-cert-links a{padding:9px 11px;border:1px solid #cdd8df;border-radius:6px;background:#fff;color:#344e60;text-decoration:none;font-size:12px}
+.student-cert-links a{box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 11px;border:1px solid #cdd8df;border-radius:6px;background:#fff;color:#344e60;text-decoration:none;text-align:center;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .student-cert-links a.active{background:#173e59;color:#fff;border-color:#173e59}
-.student-cert-print-button{background:#173e59;color:#fff;border:0;border-radius:6px;padding:10px 15px;font-weight:700;cursor:pointer}
+.student-cert-print-button{box-sizing:border-box;min-height:44px;background:#173e59;color:#fff;border:1px solid #173e59;border-radius:6px;padding:8px 15px;font:inherit;font-size:13px;line-height:1.5;font-weight:700;cursor:pointer}
+.student-cert-toolbar :is(a,button):focus-visible{outline:2px solid #173e59;outline-offset:2px}
 .student-cert-sheet{box-sizing:border-box;max-width:794px;min-height:1040px;padding:68px 72px;margin:0 auto;background:#fff;border:1px solid #dae1e6;box-shadow:0 12px 36px #132b3a17}
 .student-cert-sheet header{display:flex;align-items:center;gap:17px;border-bottom:2px solid #173e59;padding-bottom:24px}
 .student-cert-sheet header img{object-fit:contain}
@@ -27,7 +28,11 @@
 .student-cert-unavailable,.student-cert-error{max-width:780px;margin:24px auto;padding:40px;background:#fff;border:1px solid #dce4e9;border-radius:8px;text-align:center}
 @media(max-width:650px){
  .student-cert-page{padding:12px}
- .student-cert-toolbar>strong{width:100%}
+ .student-cert-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:16px}
+ .student-cert-toolbar>a{display:flex;align-items:center;justify-self:start;min-height:44px}
+ .student-cert-toolbar>strong{margin:0}
+ .student-cert-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px}
+ .student-cert-print-button{width:100%}
  .student-cert-sheet{min-height:0;padding:28px 22px}
  .student-cert-sheet header strong{font-size:14px}
  .student-cert-sheet h1{font-size:24px;margin-bottom:28px}

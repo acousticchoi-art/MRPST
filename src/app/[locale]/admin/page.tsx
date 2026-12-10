@@ -1,7 +1,7 @@
 import {englishDisplay} from "@/lib/english-display";
 import LanguageSwitcher from "../LanguageSwitcher";
 import Link from "next/link";
-import type {ReactNode} from "react";
+import {Suspense,type ReactNode} from "react";
 import dynamic from "next/dynamic";
 import {redirect} from "next/navigation";
 import {createSupabaseServerClient} from "@/lib/supabase/server";
@@ -10,6 +10,7 @@ import {MODULES,canAccessModule,type MrpstRole} from "@/lib/auth/permissions";
 import AdminActions from "./AdminActions";
 import AdminMenuDetails from "./AdminMenuDetails";
 import InlineAdminEditor from "./InlineAdminEditor";
+import PendingWork, {DashboardRequestDetails} from "./PendingWork";
 const AdminMyanmarTranslator=dynamic(()=>import("./AdminMyanmarTranslator"));
 
 const copy = {
@@ -74,7 +75,7 @@ export default async function Admin({params}:{params:Promise<{locale:string}>}) 
   if(!supabase) return <main className="login-wrap"><section className="login-card"><span className="eyebrow">MRPST</span><h1>{lang==="en"?"Could not connect to the administration service":lang==="my"?"စီမံခန့်ခွဲသူ ဝန်ဆောင်မှုသို့ ချိတ်ဆက်၍ မရပါ":"관리자 서비스에 연결할 수 없습니다"}</h1><p className="login-intro">{lang==="en"?"The authentication service is unavailable. Check the configuration and try again.":lang==="my"?"အကောင့်ဝင်ရောက်မှု ဝန်ဆောင်မှုကို မသတ်မှတ်ရသေးသောကြောင့် စီမံခန့်ခွဲသူစာမျက်နှာကို ဖွင့်၍မရပါ။ ဝန်ဆောင်မှုဆက်တင်များကို စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။":"로그인 서비스 설정이 확인되지 않아 관리자 화면을 열 수 없습니다. 서비스 설정을 확인한 뒤 다시 시도해 주세요."}</p><Link className="btn secondary" href={`/${locale}`}>{lang==="en"?"Return to website":lang==="my"?"ဝဘ်ဆိုက်သို့ ပြန်သွားရန်":"홈페이지로 돌아가기"}</Link></section></main>;
   let userEmail="";
   let roles:MrpstRole[]=[];
-  let moduleOverrides:{module_key:string;can_view:boolean}[]=[];
+  let moduleOverrides:{module_key:string;can_view:boolean;can_manage:boolean}[]=[];
   let accessDenied=false;
   if(supabase){
     const {data:{user}}=await supabase.auth.getUser();
@@ -83,7 +84,7 @@ export default async function Admin({params}:{params:Promise<{locale:string}>}) 
     const [{data:roleRows,error},{data:profile,error:profileError},{data:overrides,error:permissionsError}]=await Promise.all([
       supabase.from("user_roles").select("role, department_id").eq("user_id",user.id),
       supabase.from("user_profiles").select("is_active").eq("user_id",user.id).maybeSingle(),
-      supabase.from("user_module_permissions").select("module_key,can_view").eq("user_id",user.id)
+      supabase.from("user_module_permissions").select("module_key,can_view,can_manage").eq("user_id",user.id)
     ]);
     accessDenied=Boolean(error||profileError||permissionsError||!roleRows?.length||profile?.is_active!==true);
     roles=(roleRows??[]).map(row=>row.role as MrpstRole);
@@ -93,6 +94,10 @@ export default async function Admin({params}:{params:Promise<{locale:string}>}) 
   const visible=Object.entries(MODULES).filter(([key])=>!supabase||canAccessModule(roles,key as keyof typeof MODULES,moduleOverrides));
   if(supabase&&roles.length>0&&roles.every(role=>role==="student")&&!visible.length)redirect(`/${locale}/student`);
   const canAccessAcademics=visible.some(([key])=>key==="academics");
+  const academicPermission=moduleOverrides.find(item=>item.module_key==="academics");
+  const canReviewPendingWork=canAccessAcademics&&
+    (roles.includes("super_admin")||roles.includes("administrator")||
+      (academicPermission?.can_manage??roles.includes("academic_officer")));
   const canAccessWebsite=visible.some(([key])=>key==="website");
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Yangon",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const weekStartDate=new Date(today+"T12:00:00Z");
@@ -146,6 +151,8 @@ export default async function Admin({params}:{params:Promise<{locale:string}>}) 
       </div></header>
       <div className="content">{dashboardQueryErrors.length>0&&<div className="notice" role="alert">{lang==="en"?"Some dashboard data could not be loaded: "+dashboardQueryErrors.join(", "):lang==="ko"?"일부 대시보드 데이터를 불러오지 못했습니다: "+dashboardQueryErrors.join(", "):"ဒက်ရှ်ဘုတ်ဒေတာအချို့ကို မရယူနိုင်ပါ: "+dashboardQueryErrors.join(", ")}</div>}<span className="eyebrow" data-no-inline-edit="" data-no-translate="">{t.eyebrow}</span><h1 className="admin-heading" data-no-inline-edit="" data-no-translate="">{t.title}</h1><p className="admin-subtitle" data-no-inline-edit="" data-no-translate="">{t.subtitle}</p>
         {!isSupabaseConfigured&&<div className="notice">{t.preview}</div>}
+        {canReviewPendingWork&&<Suspense fallback={null}><PendingWork supabase={supabase} lang={lang} locale={locale}/></Suspense>}
+        <DashboardRequestDetails lang={lang} failures={dashboardQueryErrors.map(stage=>({stage:String(stage)}))}/>
         <section className="dashboard-stats">
           <article className="dashboard-stat"><span>{t.currentStudents}</span><strong>{hasStudentStats?activeStudentCount.count?.toLocaleString("en-US"):"—"}</strong><small>{lang==="en"?"Currently enrolled":lang==="ko"?"현재 재학 상태":"လက်ရှိတက်ရောက်နေသော ကျောင်းသား"}</small></article>
           <article className="dashboard-stat"><span>{t.graduateTotal}</span><strong>{hasStudentStats?graduateCount.count?.toLocaleString("en-US"):"—"}</strong><small>{lang==="en"?"Graduated students":lang==="ko"?"졸업 처리된 학생":"ဘွဲ့ရပြီးသော ကျောင်းသားများ"}</small></article>

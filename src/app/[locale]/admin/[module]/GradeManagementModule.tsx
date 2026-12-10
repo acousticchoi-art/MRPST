@@ -1,5 +1,6 @@
 "use client";
 import {recordWorkflow, workflowFailure} from "@/lib/workflow-metrics";
+import {missingScoreEnrollments} from "@/lib/academic-pending";
 import {englishDisplay} from "@/lib/english-display";
 import {formatGpa, gradeForScore, gpaText} from "@/lib/academic-gpa";
 import {allRows} from "@/lib/complete-rows";
@@ -22,7 +23,7 @@ const csvCell=(value:unknown)=>{const raw=String(value??"");const safe=/^[\s\uFE
 const htmlCell=(value:unknown)=>String(value??"").replace(/[&<>"']/g,character=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[character]||character));
 const gradeKey=(studentId:string,courseId:string,termId:string)=>studentId+"|"+courseId+"|"+termId;
 
-export default function GradeManagementModule({canManage,initialTermId,onTermChange,onChanged}:{canManage:boolean;initialTermId?:string;onTermChange?:(id:string)=>void;onChanged?:()=>void}){
+export default function GradeManagementModule({canManage,initialTermId,onTermChange,onChanged,pendingOnly=false}:{canManage:boolean;initialTermId?:string;onTermChange?:(id:string)=>void;onChanged?:()=>void;pendingOnly?:boolean}){
  const englishUI=usePathname().startsWith("/en/");
  const pathname=usePathname();
  const locale=pathname.startsWith("/en/")?"en":pathname.startsWith("/my/")?"my":"ko";
@@ -37,7 +38,8 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const [departmentId,setDepartmentId]=useState("");
  const [level,setLevel]=useState("");
  const [courseId,setCourseId]=useState("");
- const [tab,setTab]=useState<"lookup"|"entry">("entry");
+ const [tab,setTab]=useState<"lookup"|"entry">(pendingOnly?"lookup":"entry");
+ const [missingOnly,setMissingOnly]=useState(pendingOnly);
  const [search,setSearch]=useState("");
  const [selectedStudentId,setSelectedStudentId]=useState("");
  const [inputValues,setInputValues]=useState<Record<string,string>>({});
@@ -133,11 +135,20 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
  const entryCourses=useMemo(()=>visibleCourses.filter(x=>x.is_active||enrollments.some(e=>e.course_id===x.id&&e.term_id===termId&&e.enrollment_status!=="withdrawn")),[visibleCourses,enrollments,termId]);
  useEffect(()=>{if(!entryCourses.some(x=>x.id===courseId))setCourseId(entryCourses[0]?.id??"");},[entryCourses,courseId]);
  const entryFilterStudents=useMemo(()=>students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||normalizeAcademicYear(x.cohort)===level)),[students,programCode,level]);
+ const missingStudentIds=useMemo(()=>{
+  const courseIds=new Set(visibleCourses.map(course=>course.id));
+  return new Set(missingScoreEnrollments(
+    enrollments.filter(row=>row.term_id===termId&&courseIds.has(row.course_id)),
+    grades.filter(row=>row.term_id===termId),
+  ).map(row=>row.student_id));
+ },[enrollments,grades,termId,visibleCourses]);
  const lookupStudents=useMemo(()=>{
   const query=search.trim().toLowerCase();
   return students.filter(x=>(!programCode||x.program_code===programCode)&&(!level||normalizeAcademicYear(x.cohort)===level)&&(!query||x.full_name.toLowerCase().includes(query)||x.student_number.toLowerCase().includes(query))).sort((a,b)=>Number.isFinite(Number(a.student_number))&&Number.isFinite(Number(b.student_number))?Number(a.student_number)-Number(b.student_number):a.student_number.localeCompare(b.student_number));
  },[students,programCode,level,search]);
- const visibleStudents=tab==="lookup"?lookupStudents:entryFilterStudents;
+ const visibleStudents=tab==="lookup"
+  ? lookupStudents.filter(student=>!missingOnly||termId==="all"||(reportReady&&missingStudentIds.has(student.id)))
+  : entryFilterStudents;
  const termGrades=useMemo(()=>termId==="all"?grades:grades.filter(x=>x.term_id===termId),[grades,termId]);
  const gradeByKey=useMemo(()=>{
   const lookup=new Map<string,Grade>();
@@ -296,6 +307,10 @@ export default function GradeManagementModule({canManage,initialTermId,onTermCha
   {!canManage&&db&&<div className={styles.alert}>{(englishUI?"Grade management permission could not be verified. Sign in as a Super Administrator or administrative officer.":"성적관리 권한이 확인되지 않았습니다. Super Admin 또는 행정 담당자 계정으로 로그인해 주세요.")}</div>}
   <div className={`${styles.tabs} grade-task-tabs`} aria-label={(englishUI?"Select grading task":"성적 업무 선택")}><button type="button" disabled={termId==="all"} className={tab==="entry"?styles.activeTab:""} onClick={()=>setTab("entry")}>{(englishUI?"Enter scores by course":"과목별 점수 입력")}</button><button type="button" className={tab==="lookup"?styles.activeTab:""} onClick={()=>setTab("lookup")}>{(englishUI?"View grades by student":"학생별 성적 확인")}</button></div>
   {tab==="lookup"&&<section className={styles.panel}>
+   {termId!=="all"&&<label>
+    <input type="checkbox" checked={missingOnly} onChange={event=>{setMissingOnly(event.target.checked);setSelectedStudentId("");}}/>{" "}
+    {locale==="my"?"ရမှတ် မပြည့်စုံသေးသော ကျောင်းသားများသာ":englishUI?"Students with missing scores only":"성적 미입력 학생만 보기"}
+   </label>}
    <div className={styles.panelHead}><div><h3>{(englishUI?"View grades by student":"학생별 성적 확인")}</h3><p>{termId==="all"?(englishUI?"Select a student to load the complete grade history.":"학생을 선택하면 전체 학기 성적을 불러옵니다."):(englishUI?"Select a student name to view course scores and courses with missing scores.":"학생 이름을 누르면 과목별 점수와 미입력 과목을 볼 수 있습니다.")}</p></div><div className={styles.actions}><button onClick={exportCsv} disabled={!visibleStudents.length||termId==="all"||!reportReady}>{(englishUI?"CSV for Excel":"엑셀용 CSV")}</button><button disabled={termId==="all"||!reportReady} onClick={()=>{if(reportReady&&termId!=="all")window.print();}}>{(englishUI?"Print":"인쇄")}</button></div></div>
    <div className={styles.queryBar}><input className={styles.search} value={search} onChange={e=>{setSearch(e.target.value);setSelectedStudentId("");}} placeholder={(englishUI?"Search student name or sequence number":"학생 이름 또는 순번 검색")}/></div>
     {loading||termLoading?<p className={styles.empty}>{(englishUI?"Loading data…":"데이터를 불러오는 중입니다…")}</p>:<div className={styles.tableWrap}><AdminListTable><thead><tr><th>{(englishUI?"No.":"순번")}</th><th>{(englishUI?"Student name":"학생 이름")}</th><th>{(englishUI?"Year":"학년")}</th><th>{(englishUI?"Courses with entries":"입력 과목")}</th><th>{(englishUI?"Average score":"평균 점수")}</th><th></th></tr></thead><tbody>

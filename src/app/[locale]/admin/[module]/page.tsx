@@ -36,7 +36,11 @@ const copy = {
   }
 } as const;
 
-export default async function ModulePage({params}:{params:Promise<{locale:string;module:string}>}){
+export default async function ModulePage({params,searchParams}:{params:Promise<{locale:string;module:string}>;searchParams?:Promise<{tab?:string;term?:string;filter?:string}>}){
+  const query=await searchParams;
+  const requestedTab=query?.tab==="grades"||query?.tab==="enrollment"?query.tab:undefined;
+  const requestedTerm=typeof query?.term==="string"&&/^[0-9a-f-]{36}$/i.test(query.term)?query.term:undefined;
+  const pendingOnly=query?.filter==="pending";
   const {locale,module}=await params;
   const lang=locale==="en"?"en":locale==="my"?"my":"ko";
   const t=copy[lang];
@@ -76,7 +80,7 @@ export default async function ModulePage({params}:{params:Promise<{locale:string
         {supabase&&<AdminActions locale={locale}/>}
       </div></header>
       <div className="content">
-        {key==="finance"?<FinanceModule/>:key==="students"?<StudentModule/>:key==="library"?<LibraryModule canManage={access.canManage}/>:key==="facilities"?<FacilitiesModule canManage={access.canManage} locale={locale}/>:key==="meetings"?<MeetingsModule canManage={access.canManage}/>:key==="academics"?<AcademicsModule/>:key==="administration"?<AdministrationModule isSuperAdmin={access.canManage} callerId={user.id} delegableModuleKeys={visible.map(([moduleKey])=>moduleKey).filter(moduleKey=>moduleKey!=="administration")}/>:key==="website"?<WebsiteModule canManage={access.canManage}/>:<><h1 className="admin-heading">{moduleNames[key]??item.title}</h1><p className="admin-subtitle">{item.description}</p><div className="module-placeholder"><strong>Module foundation</strong><p>This area is reserved for the {item.title.toLowerCase()} workflow. Data entry, approval steps, reporting and department-level database policies will be added in the next implementation phase.</p><span>Not connected to live records</span></div></>}
+        {key==="finance"?<FinanceModule/>:key==="students"?<StudentModule/>:key==="library"?<LibraryModule canManage={access.canManage}/>:key==="facilities"?<FacilitiesModule canManage={access.canManage} locale={locale}/>:key==="meetings"?<MeetingsModule canManage={access.canManage}/>:key==="academics"?<AcademicsModule key={JSON.stringify([requestedTab,requestedTerm,pendingOnly])} initialTab={requestedTab} initialTerm={requestedTerm} pendingOnly={pendingOnly}/>:key==="administration"?<AdministrationModule isSuperAdmin={access.canManage} callerId={user.id} delegableModuleKeys={visible.map(([moduleKey])=>moduleKey).filter(moduleKey=>moduleKey!=="administration")}/>:key==="website"?<WebsiteModule canManage={access.canManage}/>:<><h1 className="admin-heading">{moduleNames[key]??item.title}</h1><p className="admin-subtitle">{item.description}</p><div className="module-placeholder"><strong>Module foundation</strong><p>This area is reserved for the {item.title.toLowerCase()} workflow. Data entry, approval steps, reporting and department-level database policies will be added in the next implementation phase.</p><span>Not connected to live records</span></div></>}
           </div>
     </main>
   </div>)}</>;

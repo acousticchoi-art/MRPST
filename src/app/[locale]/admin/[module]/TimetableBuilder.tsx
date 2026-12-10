@@ -18,6 +18,11 @@ const sameRow=(a:Row,b:Row,type:ItemType)=>a.id===b.id&&fieldsFor(type).every(k=
 const restorePayload=(row:Row,type:ItemType)=>({...historyPayload(row,type),id:row.id,...(row.created_by!==undefined?{created_by:row.created_by}:{}),...(row.created_at!==undefined?{created_at:row.created_at}:{})});
 const matchRow=(query:any,row:Row,type:ItemType)=>fieldsFor(type).reduce((q,k)=>row[k]===undefined?q:row[k]===null?q.is(k,null):q.eq(k,row[k]),query.eq("id",row.id));
 const days=[{value:1,label:"MON"},{value:2,label:"TUE"},{value:3,label:"WED"},{value:4,label:"THU"},{value:5,label:"FRI"},{value:6,label:"SAT"}];
+const timetableMobileCopy={
+ en:{days:["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],dayPicker:"Day of week",view:"Daily timetable",empty:"No classes or shared events on this day.",edit:"Edit",remove:"Delete",classAction:"Add class",eventAction:"Add shared event",todayHelp:"Choose a day to see its classes and shared events.",study:"Self study"},
+ ko:{days:["월요일","화요일","수요일","목요일","금요일","토요일"],dayPicker:"요일 선택",view:"요일별 시간표",empty:"이 요일에 등록된 강의나 공통 일정이 없습니다.",edit:"수정",remove:"삭제",classAction:"강의 추가",eventAction:"공통 일정 추가",todayHelp:"요일을 선택하면 강의와 공통 일정을 볼 수 있습니다.",study:"자율학습"},
+ my:{days:["တနင်္လာ","အင်္ဂါ","ဗုဒ္ဓဟူး","ကြာသပတေး","သောကြာ","စနေ"],dayPicker:"နေ့ ရွေးရန်",view:"နေ့အလိုက် အချိန်ဇယား",empty:"ဤနေ့အတွက် အတန်း သို့မဟုတ် ဘုံအစီအစဉ် မရှိပါ။",edit:"ပြင်ဆင်ရန်",remove:"ဖျက်ရန်",classAction:"အတန်း ထည့်ရန်",eventAction:"ဘုံအစီအစဉ် ထည့်ရန်",todayHelp:"အတန်းနှင့် ဘုံအစီအစဉ်များကို ကြည့်ရန် နေ့ကို ရွေးပါ။",study:"ကိုယ်တိုင် လေ့လာချိန်"},
+};
 const blankCourse={day_of_week:"1",start_time:"08:00",end_time:"09:30",course_id:"",instructor_id:"",class_group:"",room:"",notes:""};
 const blankEvent={day_of_week:"1",start_time:"07:00",end_time:"07:30",title:"",notes:""};
 const time=(v:string)=>String(v||"").slice(0,5);
@@ -32,6 +37,8 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
  const pathname=usePathname();
  const locale=englishUI?"en":pathname.startsWith("/my/")?"my":"ko";
  const [terms,setTerms]=useState<Row[]>([]),[departments,setDepartments]=useState<Row[]>([]),[courses,setCourses]=useState<Row[]>([]),[instructors,setInstructors]=useState<Row[]>([]);
+ const mobileCopy=timetableMobileCopy[locale];
+ const [selectedDay,setSelectedDay]=useState(1);
  const [entries,setEntries]=useState<Row[]>([]),[events,setEvents]=useState<Row[]>([]);
  const [termId,setTermId]=useState(""),[departmentId,setDepartmentId]=useState("");
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -91,6 +98,18 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
   [...entries,...events].forEach(x=>{const start=time(x.start_time),end=time(x.end_time);if(start&&end)keys.set(start+"|"+end,{start,end});});
   return [...keys.values()].sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end));
  },[entries,events]);
+ const dailyItems=useMemo(()=>{
+  const forDay=(rows:Row[],type:ItemType)=>rows
+   .filter(row=>row.day_of_week===selectedDay&&time(row.start_time)&&time(row.end_time))
+   .map(row=>({row,type}));
+  const tieBreak=(type:ItemType)=>type==="event"?0:1;
+  return [...forDay(entries,"course"),...forDay(events,"event")].sort((a,b)=>
+   time(a.row.start_time).localeCompare(time(b.row.start_time))||
+   time(a.row.end_time).localeCompare(time(b.row.end_time))||
+   tieBreak(a.type)-tieBreak(b.type)||
+   (Number(a.row.display_order)||0)-(Number(b.row.display_order)||0));
+ },[entries,events,selectedDay]);
+ const canEditDay=canManage&&mutationsEnabled&&!saving&&!loading&&!modal&&Boolean(termId&&departmentId);
  const remember=(action:HistoryAction)=>{setUndoStack(old=>[...old,action].slice(-historyLimit));setRedoStack([]);};
  const startEdit=(entry?:Partial<Row>,type:"course"|"event"="course")=>{
   if(!canManage||!mutationsEnabled||loading||saving||!termId||!departmentId)return;
@@ -254,7 +273,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
   }catch(e:any){setError(e.message||"시간표 복사에 실패했습니다.");}finally{setSaving(false);}
  };
  return <div className="timetable-workspace">
-  <div className="timetable-heading"><div><span className="eyebrow">ACADEMIC TIMETABLE</span><h2>{(englishUI?"Class timetable planning":"강의 시간표 편성")}</h2><p>{(englishUI?"Select a cell to add a class, or drag an existing class to another cell.":"칸을 눌러 새 수업을 넣고, 등록된 수업을 다른 칸으로 끌어 옮길 수 있습니다.")}</p></div><div className="timetable-actions"><a className="timetable-secondary timetable-print-link" href={`/${locale}/admin/academics/timetable/print?term=${encodeURIComponent(termId)}&department=${encodeURIComponent(departmentId)}`} target="_blank" rel="noopener noreferrer" aria-disabled={!termId||!departmentId||loading} onClick={event=>{if(!termId||!departmentId||loading)event.preventDefault();}}>{(englishUI?"PDF / Print":"PDF / 인쇄")}</a>{canManage&&mutationsEnabled&&<><button className="timetable-secondary" disabled={!undoStack.length||saving||loading||modal} onClick={()=>void applyHistory("undo")}>{englishUI?"↶ Undo":locale==="my"?"↶ ပြန်ဖျက်ရန်":"↶ 작업 취소"} ({undoStack.length})</button><button className="timetable-secondary" disabled={!redoStack.length||saving||loading||modal} onClick={()=>void applyHistory("redo")}>{englishUI?"↷ Redo":locale==="my"?"↷ ပြန်လုပ်ရန်":"↷ 다시 실행"} ({redoStack.length})</button><button className="timetable-secondary" onClick={()=>startEdit(undefined,"event")}>{(englishUI?"＋ Shared event":"＋ 공통 일정")}</button><button className="timetable-primary" onClick={()=>startEdit()}>{(englishUI?"＋ Schedule class":"＋ 강의 배치")}</button></>}</div></div>
+  <div className="timetable-heading"><div><span className="eyebrow">ACADEMIC TIMETABLE</span><h2>{(englishUI?"Class timetable planning":"강의 시간표 편성")}</h2><p className="timetable-desktop-help">{(englishUI?"Select a cell to add a class, or drag an existing class to another cell.":"칸을 눌러 새 수업을 넣고, 등록된 수업을 다른 칸으로 끌어 옮길 수 있습니다.")}</p><p className="timetable-mobile-help" data-no-translate>{mobileCopy.todayHelp}</p></div><div className="timetable-actions"><a className="timetable-secondary timetable-print-link" href={`/${locale}/admin/academics/timetable/print?term=${encodeURIComponent(termId)}&department=${encodeURIComponent(departmentId)}`} target="_blank" rel="noopener noreferrer" aria-disabled={!termId||!departmentId||loading} onClick={event=>{if(!termId||!departmentId||loading)event.preventDefault();}}>{(englishUI?"PDF / Print":"PDF / 인쇄")}</a>{canManage&&mutationsEnabled&&<><button className="timetable-secondary" disabled={!undoStack.length||saving||loading||modal} onClick={()=>void applyHistory("undo")}>{englishUI?"↶ Undo":locale==="my"?"↶ ပြန်ဖျက်ရန်":"↶ 작업 취소"} ({undoStack.length})</button><button className="timetable-secondary" disabled={!redoStack.length||saving||loading||modal} onClick={()=>void applyHistory("redo")}>{englishUI?"↷ Redo":locale==="my"?"↷ ပြန်လုပ်ရန်":"↷ 다시 실행"} ({redoStack.length})</button><button className="timetable-secondary timetable-desktop-add" onClick={()=>startEdit(undefined,"event")}>{(englishUI?"＋ Shared event":"＋ 공통 일정")}</button><button className="timetable-primary timetable-desktop-add" onClick={()=>startEdit()}>{(englishUI?"＋ Schedule class":"＋ 강의 배치")}</button></>}</div></div>
   <div className="timetable-filters"><label>{(englishUI?"Semester":"학기")}<select value={termId} disabled={saving||modal} onChange={e=>setTermId(e.target.value)}>{terms.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>{(englishUI?"Department":"학과")}<SearchSelect value={departmentId} placeholder={(englishUI?"Search departments":"학과 검색")} searchPlaceholder={(englishUI?"Search by department name or code":"학과명 또는 코드 검색")} options={departments.map(x=>({value:x.id,label:englishUI?(x.name_en||x.name_ko||x.code):locale==="my"?(x.name_my||x.name_en||x.name_ko||x.code):(x.name_ko||x.name_en||x.code),keywords:`${x.code} ${x.name_ko||""} ${x.name_en||""} ${x.name_my||""}`}))} onChange={value=>{if(!saving&&!modal)setDepartmentId(value);}}/></label></div>
   {canManage&&mutationsEnabled&&<div className="timetable-copy-row"><label>{(englishUI?"Previous semester to copy":"복사할 이전 학기")}<select value={copyFrom} onChange={e=>setCopyFrom(e.target.value)}><option value="">{(englishUI?"Select semester":"학기 선택")}</option>{terms.filter(x=>x.id!==termId).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><button className="timetable-secondary" disabled={!copyFrom||saving||loading} onClick={()=>void copySchedule()}>{(englishUI?"Copy selected semester's timetable":"선택 학기 시간표 복사")}</button></div>}
   {!mutationsEnabled&&<div className="academics-alert">{(englishUI?"Academic data changes are locked until the development database is separated and safety verified. Currently read-only.":"학사 데이터 변경 기능은 개발 DB 분리 및 안전성 검증 전까지 잠겨 있습니다. 현재는 조회만 가능합니다.")}</div>}
@@ -271,6 +290,35 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
       </td>;
     })}</tr>)}
    </tbody></table></div>}
+   {!loading&&termId&&departmentId&&<section className="timetable-day-view" aria-label={mobileCopy.view} data-no-translate>
+    <div className="timetable-day-picker" role="group" aria-label={mobileCopy.dayPicker}>
+     {days.map(day=><button type="button" key={day.value} aria-pressed={day.value===selectedDay}
+      onClick={()=>setSelectedDay(day.value)}>{mobileCopy.days[day.value-1]}</button>)}
+    </div>
+    {canManage&&mutationsEnabled&&<div className="timetable-day-add">
+     <button type="button" className="timetable-primary" disabled={!canEditDay}
+      onClick={()=>startEdit({...blankCourse,day_of_week:selectedDay},"course")}>{mobileCopy.classAction}</button>
+     <button type="button" className="timetable-secondary" disabled={!canEditDay}
+      onClick={()=>startEdit({...blankEvent,day_of_week:selectedDay},"event")}>{mobileCopy.eventAction}</button>
+    </div>}
+    {dailyItems.length===0?<p className="academics-empty">{mobileCopy.empty}</p>:<ul className="timetable-day-items">
+     {dailyItems.map(({row,type})=><li key={type+"|"+row.id}>
+      <div className="timetable-day-item-heading">
+       <span>{time(row.start_time)}–{time(row.end_time)}</span>
+       <strong>{type==="event"?row.title:courseLabel(row.course_id)}</strong>
+      </div>
+      {type==="course"&&<p>{[instructorLabel(row.instructor_id)||mobileCopy.study,
+       row.class_group&&academicYearLabel(row.class_group,locale),row.room].filter(Boolean).join(" · ")}</p>}
+      {row.notes&&<p>{row.notes}</p>}
+      {canManage&&mutationsEnabled&&<div className="timetable-day-item-actions">
+       <button type="button" className="timetable-secondary" disabled={!canEditDay}
+        onClick={()=>startEdit(row,type)}>{mobileCopy.edit}</button>
+       <button type="button" className="timetable-secondary" disabled={!canEditDay}
+        onClick={()=>void remove(row.id,type)}>{mobileCopy.remove}</button>
+      </div>}
+     </li>)}
+    </ul>}
+   </section>}
    <footer className="timetable-paper-footer">{selectedTerm?.name||""} · {selectedDepartment?.name_en||""}</footer>
   </div>
   {canManage&&<section className="timetable-course-library"><div><h3>{(englishUI?"Registered courses and assigned instructors":"등록된 과목 및 담당 교수")}</h3><p>{(englishUI?"Manage course and instructor information in the Courses and Faculty & Teaching Assignments tabs.":"과목과 교수 정보는 과목 관리와 교수·강의 배정 탭에서 관리합니다.")}</p></div><div className="timetable-course-list">{deptCourses.map(c=><article key={c.id}><strong>{locale==="my"?(c.title_my||c.title):c.title}</strong><span>{c.course_code}</span></article>)}</div></section>}

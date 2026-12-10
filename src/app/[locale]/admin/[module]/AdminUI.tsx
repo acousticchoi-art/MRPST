@@ -42,7 +42,7 @@ export function AdminFormActions({close,saving,disabled=false,submit,className="
 }) {
   const englishUI=usePathname().startsWith("/en/");
   const show=(value:string)=>englishUI?englishDisplay(value):value;
-  return <div className={["admin-form-actions",className].filter(Boolean).join(" ")}><AdminButton onClick={close}>{show(cancelLabel)}</AdminButton><AdminButton className={primaryClassName} disabled={saving||disabled} onClick={submit}>{show(saving?savingLabel:submitLabel)}</AdminButton></div>;
+  return <div className={["admin-form-actions",className].filter(Boolean).join(" ")}><AdminButton onClick={close}>{englishUI&&cancelLabel==="취소"?"Cancel":show(cancelLabel)}</AdminButton><AdminButton className={primaryClassName} disabled={saving||disabled} onClick={submit}>{show(saving?savingLabel:submitLabel)}</AdminButton></div>;
 }
 
 type TableElementProps = {children?: ReactNode; colSpan?: number; rowSpan?: number};

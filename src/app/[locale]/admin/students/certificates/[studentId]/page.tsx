@@ -110,7 +110,16 @@ export default async function CertificatePage({params,searchParams}:{params:Prom
   ...(kind==="graduation"?[[t.degree,graduation?.degree_name||student.program||t.unknown],[t.graduation,graduateDate||t.unknown]]:[])
  ];
  return <main className="student-cert-page">
-   <div className="student-cert-toolbar"><Link href={`/${locale}/admin/students`}>{t.back}</Link><strong>{t.page}</strong><div className="student-cert-links">{(["enrollment","graduation","record","transcript"] as Kind[]).map(type=><Link key={type} className={type===kind?"active":""} href={`/${locale}/admin/students/certificates/${studentId}?type=${type}`}>{typeTitle[lang][type]}</Link>)}</div>{printable&&<CertificatePrintButton label={t.print}/>}</div>
+   <div className="student-cert-toolbar">
+    <Link href={`/${locale}/admin/students`}>{t.back}</Link>
+    <strong>{t.page}</strong>
+    <nav className="student-cert-links" aria-label={t.page}>
+     {(["enrollment","graduation","record","transcript"] as Kind[]).map(type=><Link key={type}
+      className={type===kind?"active":""} aria-current={type===kind?"page":undefined}
+      href={`/${locale}/admin/students/certificates/${studentId}?type=${type}`}>{typeTitle[lang][type]}</Link>)}
+    </nav>
+    {printable&&<CertificatePrintButton label={t.print}/>}
+   </div>
    {valid?<article className={`student-cert-sheet${printable?"":" student-cert-not-printable"}`}>
     <img className="student-cert-watermark" src="/mrpst-logo.png" alt="" aria-hidden="true" width="400" height="400"/>
     <header><img src="/mrpst-logo.png" alt="" width="72" height="72"/><div><span>MRPST</span><strong>Myanmar Reformed Presbyterian School of Theology</strong></div></header>

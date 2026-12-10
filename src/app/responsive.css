@@ -663,3 +663,188 @@
     margin-inline: 0;
   }
 }
+
+.timetable-day-view,
+.timetable-mobile-help,
+.finance-annual-mobile {
+  display: none;
+}
+
+@media screen and (max-width: 650px) {
+  .timetable-workspace .timetable-scroll,
+  .timetable-workspace .timetable-desktop-help,
+  .timetable-workspace .timetable-desktop-add,
+  .finance-analysis .finance-annual-desktop {
+    display: none;
+  }
+
+  .timetable-workspace .timetable-mobile-help,
+  .timetable-day-view,
+  .finance-analysis .finance-annual-mobile {
+    display: block;
+  }
+
+  .timetable-day-view {
+    padding: 12px;
+  }
+
+  .timetable-day-picker,
+  .timetable-day-add,
+  .timetable-day-item-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .timetable-day-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .timetable-day-view button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .timetable-day-picker button {
+    border: 1px solid #dce5eb;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--navy, #173c55);
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .timetable-day-picker button[aria-pressed="true"] {
+    background: var(--navy, #173c55);
+    color: #fff;
+  }
+
+  .timetable-day-add,
+  .timetable-day-item-actions {
+    margin-top: 10px;
+  }
+
+  .timetable-day-items {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .timetable-day-items li {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #dce5eb;
+    border-radius: 7px;
+    background: #fff;
+    overflow-wrap: anywhere;
+  }
+
+  .timetable-day-item-heading {
+    display: grid;
+    gap: 3px;
+  }
+
+  .timetable-day-item-heading > span,
+  .timetable-day-items p {
+    color: #506574;
+    font-size: 12px;
+  }
+
+  .timetable-day-items p {
+    margin: 5px 0 0;
+  }
+
+  .finance-annual-mobile h3 {
+    margin: 0 0 10px;
+  }
+
+  .finance-annual-months {
+    display: grid;
+    gap: 8px;
+  }
+
+  .finance-annual-month {
+    min-width: 0;
+    border: 1px solid #dce5eb;
+    border-radius: 7px;
+    background: #fff;
+  }
+
+  .finance-annual-month summary {
+    position: relative;
+    padding: 10px 12px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .finance-annual-month summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .finance-annual-month summary::after {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    content: "▾";
+  }
+
+  .finance-annual-month[open] summary::after {
+    content: "▴";
+  }
+
+  .finance-annual-values {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 7px;
+  }
+
+  .finance-annual-values > span {
+    display: grid;
+    color: #506574;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .finance-annual-values b {
+    color: #173c55;
+    font-size: 12px;
+  }
+
+  .finance-annual-values .finance-negative {
+    color: #b7413f;
+  }
+
+  .finance-annual-detail {
+    padding: 2px 12px 12px;
+    border-top: 1px solid #e6edf1;
+    overflow-wrap: anywhere;
+  }
+
+  .finance-annual-detail h4 {
+    margin: 8px 0 2px;
+  }
+
+  .finance-annual-detail dl,
+  .finance-annual-detail dd {
+    margin: 0;
+  }
+
+  .finance-annual-detail dl div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: 8px;
+    padding: 5px 0;
+    font-size: 12px;
+  }
+
+  .finance-annual-detail dd {
+    text-align: right;
+  }
+}

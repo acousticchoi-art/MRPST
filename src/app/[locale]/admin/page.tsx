@@ -67,6 +67,55 @@ const copy = {
   }
 } as const;
 
+
+type DashboardLang="en"|"ko"|"my";
+type GraduateBreakdownRow={ethnicity:string|null;program_code:string|null};
+
+const ethnicityCopy={
+  en:{title:"Graduates by ethnicity and department",theology:"Theology",ece:"Early Childhood Education",ethnicity:"Ethnicity",other:"Other / Unassigned",total:"Total",missing:"Not recorded",loading:"Loading graduate statistics…",error:"Graduate breakdown could not be loaded.",empty:"No graduated students.",note:"Based on graduated students visible to your account."},
+  ko:{title:"학과별·종족별 졸업생 현황",theology:"신학과",ece:"유아교육과",ethnicity:"종족",other:"기타 / 미지정",total:"합계",missing:"미입력",loading:"졸업생 통계를 불러오는 중…",error:"종족별 졸업생 통계를 불러오지 못했습니다.",empty:"졸업생이 없습니다.",note:"현재 계정에서 조회할 수 있는 졸업 처리 학생 기준입니다."},
+  my:{title:"ဌာနနှင့် လူမျိုးအလိုက် ဘွဲ့ရကျောင်းသားစာရင်း",theology:"ဓမ္မပညာဌာန",ece:"ကလေးသူငယ်ပညာရေးဌာန",ethnicity:"လူမျိုး",other:"အခြား / မသတ်မှတ်ရသေး",total:"စုစုပေါင်း",missing:"မဖြည့်ရသေး",loading:"ဘွဲ့ရကျောင်းသားစာရင်းကို ရယူနေပါသည်…",error:"ဘွဲ့ရကျောင်းသားစာရင်းကို မရယူနိုင်ပါ။",empty:"ဘွဲ့ရကျောင်းသား မရှိသေးပါ။",note:"သင့်အကောင့်မှ ကြည့်ရှုနိုင်သော ဘွဲ့ရကျောင်းသားများကို အခြေခံထားပါသည်။"}
+} as const;
+
+async function GraduateEthnicityPanel({supabase,lang,expectedCount}:{supabase:NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;lang:DashboardLang;expectedCount:number|null}) {
+  const t=ethnicityCopy[lang];
+  const rows:GraduateBreakdownRow[]=[];
+  const pageSize=500;
+  let failed=false;
+  // Use the authenticated server client and existing RLS; fetch only the two aggregate dimensions.
+  // Bound each request and check completeness before presenting totals.
+  try {
+    if(expectedCount===null||expectedCount<0) failed=true;
+    else for(let offset=0;offset<expectedCount;offset+=pageSize){
+      const {data,error}=await supabase.from("students").select("program_code,ethnicity").eq("student_status","graduated").order("id",{ascending:true}).range(offset,Math.min(offset+pageSize,expectedCount)-1);
+      if(error||!data||data.length!==Math.min(pageSize,expectedCount-offset)){failed=true;break;}
+      rows.push(...data);
+    }
+  }catch{failed=true;}
+  const grouped=new Map<string|null,{theology:number;ece:number;other:number;total:number}>();
+  const totals={theology:0,ece:0,other:0,total:0};
+  for(const row of rows){
+    const key=row.ethnicity?.trim()||null;
+    const code=row.program_code?.trim().toLowerCase();
+    const department=code==="theology"?"theology":code==="ece"?"ece":"other";
+    const counts=grouped.get(key)??{theology:0,ece:0,other:0,total:0};
+    counts[department]++;counts.total++;totals[department]++;totals.total++;
+    grouped.set(key,counts);
+  }
+  const sorted=[...grouped.entries()].sort(([a,x],[b,y])=>a===null?1:b===null?-1:y.total-x.total||a.localeCompare(b,"en"));
+  const showOther=totals.other>0;
+  return <section className="dashboard-panel" style={{marginBottom:16,minWidth:0}} data-no-inline-edit data-no-translate>
+    <div className="dashboard-panel-head"><div><h2>{t.title}</h2><p className="dashboard-empty" style={{padding:0,textAlign:"left",margin:"6px 0 12px"}}>{t.note}</p></div></div>
+    {failed||rows.length!==expectedCount?<p className="dashboard-empty" role="alert">{t.error}</p>:!rows.length?<p className="dashboard-empty">{t.empty}</p>:<div className="student-table-wrap">
+      <table className="student-table" aria-label={t.title}>
+        <thead><tr><th scope="col">{t.ethnicity}</th><th scope="col" style={{textAlign:"right"}}>{t.theology}</th><th scope="col" style={{textAlign:"right"}}>{t.ece}</th>{showOther&&<th scope="col" style={{textAlign:"right"}}>{t.other}</th>}<th scope="col" style={{textAlign:"right"}}>{t.total}</th></tr></thead>
+        <tbody>{sorted.map(([ethnicity,counts])=><tr key={ethnicity===null?"missing":"ethnicity:"+ethnicity}><td>{ethnicity??t.missing}</td><td style={{textAlign:"right"}}>{counts.theology}</td><td style={{textAlign:"right"}}>{counts.ece}</td>{showOther&&<td style={{textAlign:"right"}}>{counts.other}</td>}<td style={{textAlign:"right",fontWeight:650}}>{counts.total}</td></tr>)}</tbody>
+        <tfoot><tr style={{background:"#f7f7f4",fontWeight:700}}><td>{t.total}</td><td style={{textAlign:"right"}}>{totals.theology}</td><td style={{textAlign:"right"}}>{totals.ece}</td>{showOther&&<td style={{textAlign:"right"}}>{totals.other}</td>}<td style={{textAlign:"right"}}>{totals.total}</td></tr></tfoot>
+      </table>
+    </div>}
+  </section>;
+}
+
 export default async function Admin({params}:{params:Promise<{locale:string}>}) {
   const {locale}=await params;
   const lang=(locale==="en"?"en":locale==="my"?"my":"ko") as "my"|"en"|"ko";
@@ -158,6 +207,7 @@ export default async function Admin({params}:{params:Promise<{locale:string}>}) 
           <article className="dashboard-stat"><span>{t.graduateTotal}</span><strong>{hasStudentStats?graduateCount.count?.toLocaleString("en-US"):"—"}</strong><small>{lang==="en"?"Graduated students":lang==="ko"?"졸업 처리된 학생":"ဘွဲ့ရပြီးသော ကျောင်းသားများ"}</small></article>
           <article className="dashboard-stat"><span>{lang==="en"?"This week":lang==="ko"?"이번 주 일정":"ယခုအပတ်အတွင်း"}</span><strong>{upcomingCount}</strong><small>{lang==="en"?"All events this week":lang==="ko"?"이번 주 전체 일정":"ယခုအပတ်အစီအစဉ်များ"}</small></article>
         </section>
+        {supabase&&visible.some(([key])=>key==="students")&&<Suspense fallback={<section className="dashboard-panel" style={{marginBottom:16}} data-no-inline-edit data-no-translate><p className="dashboard-empty" role="status">{ethnicityCopy[lang].loading}</p></section>}><GraduateEthnicityPanel supabase={supabase} lang={lang} expectedCount={graduateCount.count}/></Suspense>}
         <div className="dashboard-columns">
           <section className="dashboard-panel dashboard-schedule">
             <div className="dashboard-panel-head"><div><span className="eyebrow">{lang==="en"?"Academic calendar":lang==="ko"?"학사 일정":"ပညာရေးပြက္ခဒိန်"}</span><h2>{lang==="en"?"Upcoming events":lang==="ko"?"다가오는 일정":"လာမည့် အစီအစဉ်များ"}</h2></div>{canAccessAcademics&&<Link prefetch={false} href={`/${locale}/admin/academics`}>{lang==="en"?"Manage calendar →":lang==="ko"?"일정 관리 →":"စီမံခန့်ခွဲရန် →"}</Link>}</div>

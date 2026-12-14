@@ -2016,17 +2016,19 @@ html body .admin .sidebar .side-link.active::after{
 .admin .timetable-viewer-switch button:not(.active):hover{background:#e5edf2}
 .timetable-viewer-table-wrap{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .timetable-viewer-grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
-.timetable-viewer-grid.weekly{min-width:1060px}
+.timetable-viewer-grid.weekly{min-width:760px}
 .timetable-viewer-grid .timetable-viewer-time-col{width:62px}
 .timetable-viewer-grid :is(th,td){padding:5px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 .timetable-viewer-grid thead th{background:#eaf0f5;color:var(--navy);text-align:center;padding:10px 5px}
 .timetable-viewer-grid tbody th{background:#f5f7f9;color:var(--navy);font-weight:650;padding:10px 4px;position:sticky;left:0;z-index:1}
-.timetable-viewer-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-.timetable-viewer-dept{min-width:0}
-.timetable-viewer-dept-name{padding:4px 2px;color:var(--navy);font-size:10px;font-weight:700;text-align:center;line-height:1.4}
-.timetable-viewer-grid.daily .timetable-viewer-dept-name{font-size:12px}
-.timetable-viewer-grid .timetable-course,.timetable-viewer-grid .timetable-event{margin:3px 0;text-align:left;min-height:0;padding:6px;border-radius:5px;line-height:1.4}
-.timetable-viewer-grid .timetable-course strong,.timetable-viewer-grid .timetable-event strong{font-size:11px}
+.timetable-viewer-stack{display:flex;flex-direction:column;gap:26px;min-width:0}
+.timetable-viewer-section{min-width:0}
+.timetable-viewer-section-title{margin:0 0 10px;font-size:16px;color:var(--navy);font-weight:700;line-height:1.5}
+.timetable-viewer-cell{display:grid;gap:4px;min-width:0}
+.timetable-viewer-grid.daily .timetable-viewer-cell{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.timetable-viewer-grid .timetable-course,.timetable-viewer-grid .timetable-event{margin:0;text-align:left;min-height:0;padding:8px;border-radius:5px;line-height:1.45}
+.timetable-viewer-grid .timetable-course strong,.timetable-viewer-grid .timetable-event strong{font-size:12px}
+.timetable-viewer-grid :is(.timetable-course,.timetable-event) span,.timetable-viewer-grid :is(.timetable-course,.timetable-event) small{font-size:11px}
 .timetable-viewer-empty{display:block;text-align:center;color:#8493a0;padding:5px}
 @media(max-width:700px){
  .admin .timetable-viewer-action{min-height:44px}

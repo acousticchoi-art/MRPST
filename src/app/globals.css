@@ -1997,3 +1997,43 @@ html body .admin .sidebar .side-link.active::after{
 .graduate-import{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;margin:0 0 20px;padding:18px 20px;border:1px solid #d8e4eb;border-radius:12px;background:#fff;box-shadow:0 3px 12px rgba(16,45,66,.04)}
 .graduate-import h3{margin:0 0 5px;color:var(--navy);font-size:17px}.graduate-import p{margin:0;color:var(--muted);font-size:12px;line-height:1.7}.graduate-import-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.graduate-import-actions button{min-height:38px;padding:8px 11px;border:1px solid #cbd9e1;border-radius:7px;background:#fff;color:var(--navy);font:inherit;font-size:12px;font-weight:700;cursor:pointer}.graduate-import-actions button:last-child{border-color:var(--navy);background:var(--navy);color:#fff}.graduate-import-actions button:disabled{opacity:.5;cursor:not-allowed}.graduate-import-message,.graduate-import-preview{grid-column:1/-1}.graduate-import-message{padding:9px 11px;border-radius:7px}.graduate-import-message.error{background:#fff1f0;color:#a1423b}.graduate-import-message.success{background:#edf7ef;color:#2e7241}.graduate-import-preview{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 11px;border-radius:7px;background:#f4f7f8;color:#52636e;font-size:12px}.graduate-import-preview strong{color:var(--navy)}.graduate-import>.student-primary{grid-column:1/-1;justify-self:start}
 @media(max-width:700px){.graduate-import{grid-template-columns:1fr;padding:15px}.graduate-import-actions{justify-content:flex-start}.graduate-import>.student-primary{width:100%}}
+
+
+/* Timetable viewer: scoped controls and comparison grid. */
+.timetable-viewer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.timetable-viewer-head>div{flex:1 1 220px;min-width:0}
+.timetable-viewer-head p{margin:6px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+.admin .timetable-viewer-action{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;font-size:13px;font-weight:650;line-height:1.4;text-align:center;cursor:pointer;white-space:normal}
+.admin .timetable-viewer-action.academics-primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.admin .timetable-viewer-action.timetable-secondary{background:#fff;border-color:var(--line);color:var(--navy)}
+.admin .timetable-viewer-action.timetable-secondary:not(:disabled):hover{background:var(--paper)}
+.timetable-viewer-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:16px}
+.timetable-viewer-field{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:100%;font-size:12px;font-weight:650;color:var(--muted)}
+.timetable-viewer-field select{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;color:var(--navy);background:#fff}
+.timetable-viewer-switch{display:inline-flex;gap:3px;padding:3px;background:var(--paper);border:1px solid var(--line);border-radius:8px;max-width:100%}
+.admin .timetable-viewer-switch button{min-height:34px;min-width:76px;flex:1 1 auto;padding:6px 13px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--navy);font-size:13px;font-weight:650;cursor:pointer}
+.admin .timetable-viewer-switch button.active{background:var(--navy);border-color:var(--navy);color:#fff}
+.admin .timetable-viewer-switch button:not(.active):hover{background:#e5edf2}
+.timetable-viewer-table-wrap{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.timetable-viewer-grid{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.timetable-viewer-grid.weekly{min-width:1060px}
+.timetable-viewer-grid .timetable-viewer-time-col{width:62px}
+.timetable-viewer-grid :is(th,td){padding:5px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.timetable-viewer-grid thead th{background:#eaf0f5;color:var(--navy);text-align:center;padding:10px 5px}
+.timetable-viewer-grid tbody th{background:#f5f7f9;color:var(--navy);font-weight:650;padding:10px 4px;position:sticky;left:0;z-index:1}
+.timetable-viewer-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.timetable-viewer-dept{min-width:0}
+.timetable-viewer-dept-name{padding:4px 2px;color:var(--navy);font-size:10px;font-weight:700;text-align:center;line-height:1.4}
+.timetable-viewer-grid.daily .timetable-viewer-dept-name{font-size:12px}
+.timetable-viewer-grid .timetable-course,.timetable-viewer-grid .timetable-event{margin:3px 0;text-align:left;min-height:0;padding:6px;border-radius:5px;line-height:1.4}
+.timetable-viewer-grid .timetable-course strong,.timetable-viewer-grid .timetable-event strong{font-size:11px}
+.timetable-viewer-empty{display:block;text-align:center;color:#8493a0;padding:5px}
+@media(max-width:700px){
+ .admin .timetable-viewer-action{min-height:44px}
+ .timetable-viewer-controls{gap:10px}
+ .timetable-viewer-field{flex:1 1 100%}
+ .timetable-viewer-field select{font-size:16px;min-height:44px}
+ .timetable-viewer-switch{flex:1 1 100%}
+ .admin .timetable-viewer-switch button{min-height:44px}
+ .timetable-viewer-grid.daily .timetable-viewer-time-col{width:48px}
+}

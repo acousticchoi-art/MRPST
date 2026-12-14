@@ -5,12 +5,16 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "rea
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 import {SearchSelect} from "./AdminUI";
 import {usePathname} from "next/navigation";
-import {academicYearLabel} from "@/lib/academic-year";
+import {academicYearLabel,ACADEMIC_YEARS,normalizeAcademicYear} from "@/lib/academic-year";
 
 type Row={id:string;[key:string]:any};
 type ItemType="course"|"event";
 type HistoryAction={type:ItemType;before:Row|null;after:Row|null};
 const historyLimit=30;
+const timetableYearClass=(group:string|null|undefined)=>{
+ const index=ACADEMIC_YEARS.findIndex(year=>year===normalizeAcademicYear(group));
+ return index<0?"year-common":`year-${index+1}`;
+};
 const tableFor=(type:ItemType)=>type==="course"?"academic_timetable_entries":"academic_timetable_events";
 const fieldsFor=(type:ItemType)=>["term_id","department_id","day_of_week","start_time","end_time","notes","display_order",...(type==="course"?["course_id","instructor_id","class_group","room","is_active"]:["title"])];
 const historyPayload=(row:Row,type:ItemType)=>Object.fromEntries(fieldsFor(type).filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
@@ -288,7 +292,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
       const dayEvents=events.filter(x=>x.day_of_week===d.value&&time(x.start_time)===slot.start&&time(x.end_time)===slot.end);
       return <td key={d.value} className="timetable-drop-zone" onClick={()=>canManage&&mutationsEnabled&&!dragged&&startEdit({day_of_week:d.value,start_time:slot.start,end_time:slot.end},"course")} onDragOver={e=>{if(canManage&&mutationsEnabled)e.preventDefault();}} onDrop={e=>{e.preventDefault();void moveEntry(d.value,slot.start,slot.end);}}>
        {dayEvents.map((x:Row)=><article className="timetable-event" key={x.id} draggable={canManage&&mutationsEnabled&&!saving&&!loading&&!modal} onDragEnd={()=>setDragged(null)} onDragStart={e=>{e.stopPropagation();setDragged({entry:x,type:"event"});}} onClick={e=>{e.stopPropagation();startEdit(x,"event");}}><strong>{x.title}</strong>{x.notes&&<small>{x.notes}</small>}{canManage&&<div className="timetable-entry-actions"><button onClick={e=>{e.stopPropagation();startEdit(x,"event");}}>{(englishUI?"Edit":"수정")}</button><button disabled={saving||loading||!mutationsEnabled} onClick={e=>{e.stopPropagation();void remove(x.id,"event");}}>{(englishUI?"Delete":"삭제")}</button></div>}</article>)}
-       {items.map((x:Row)=><article className={"timetable-course "+(x.display_order%2?"blue":"pink")} key={x.id} draggable={canManage&&mutationsEnabled&&!saving&&!loading&&!modal} onDragEnd={()=>setDragged(null)} onDragStart={e=>{e.stopPropagation();setDragged({entry:x,type:"course"});}} onClick={e=>{e.stopPropagation();startEdit(x,"course");}}><strong>{courseLabel(x.course_id)}</strong><span>{instructorLabel(x.instructor_id)||"Self Study"}</span>{x.class_group&&<small>{academicYearLabel(x.class_group,locale)}</small>}{x.room&&<small>{x.room}</small>}{canManage&&<div className="timetable-entry-actions"><button onClick={e=>{e.stopPropagation();startEdit(x,"course");}}>{(englishUI?"Edit":"수정")}</button><button disabled={saving||loading||!mutationsEnabled} onClick={e=>{e.stopPropagation();void remove(x.id,"course");}}>{(englishUI?"Delete":"삭제")}</button></div>}</article>)}
+       {items.map((x:Row)=><article className={"timetable-course "+timetableYearClass(x.class_group)} key={x.id} draggable={canManage&&mutationsEnabled&&!saving&&!loading&&!modal} onDragEnd={()=>setDragged(null)} onDragStart={e=>{e.stopPropagation();setDragged({entry:x,type:"course"});}} onClick={e=>{e.stopPropagation();startEdit(x,"course");}}><strong>{courseLabel(x.course_id)}</strong><span>{instructorLabel(x.instructor_id)||"Self Study"}</span>{x.class_group&&<small>{academicYearLabel(x.class_group,locale)}</small>}{x.room&&<small>{x.room}</small>}{canManage&&<div className="timetable-entry-actions"><button onClick={e=>{e.stopPropagation();startEdit(x,"course");}}>{(englishUI?"Edit":"수정")}</button><button disabled={saving||loading||!mutationsEnabled} onClick={e=>{e.stopPropagation();void remove(x.id,"course");}}>{(englishUI?"Delete":"삭제")}</button></div>}</article>)}
       </td>;
     })}</tr>)}
    </tbody></table></div>}
@@ -304,7 +308,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
       onClick={()=>startEdit({...blankEvent,day_of_week:selectedDay},"event")}>{mobileCopy.eventAction}</button>
     </div>}
     {dailyItems.length===0?<p className="academics-empty">{mobileCopy.empty}</p>:<ul className="timetable-day-items">
-     {dailyItems.map(({row,type})=><li key={type+"|"+row.id}>
+     {dailyItems.map(({row,type})=><li key={type+"|"+row.id} className={type==="event"?"year-event":timetableYearClass(row.class_group)}>
       <div className="timetable-day-item-heading">
        <span>{time(row.start_time)}–{time(row.end_time)}</span>
        <strong>{type==="event"?row.title:courseLabel(row.course_id)}</strong>

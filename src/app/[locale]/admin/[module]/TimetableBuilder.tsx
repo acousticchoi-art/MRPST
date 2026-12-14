@@ -58,7 +58,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
   const [t,d,c,i]=await Promise.all([
    db.from("academic_terms").select("id,term_code,name,academic_year,status").order("academic_year",{ascending:false}).order("term_code",{ascending:false}),
    db.from("departments").select("id,code,name_en,name_ko,name_my").eq("is_active",true).order("code"),
-   db.from("academic_courses").select("id,course_code,title,title_my,department_id,department,course_kind,level").eq("is_active",true).order("course_code"),
+   db.from("academic_courses").select("id,course_code,title,title_my,department_id,department,course_kind,level,is_active").order("course_code"),
    db.from("academic_instructors").select("id,full_name,title").eq("is_active",true).order("full_name")
   ]);
   const errs=[t.error,d.error,c.error,i.error].filter(Boolean).map(x=>x!.message);
@@ -90,7 +90,9 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
  useEffect(()=>{void loadMetadata();},[loadMetadata]);
  useEffect(()=>{void loadSchedule();},[loadSchedule]);
  const selectedTerm=terms.find(x=>x.id===termId),selectedDepartment=departments.find(x=>x.id===departmentId);
- const deptCourses=courses.filter(x=>x.course_kind==="general"||x.department_id===departmentId||(x.department==="Theology"&&selectedDepartment?.code==="THEOLOGY")||(x.department==="Early Childhood Education"&&selectedDepartment?.code==="ECE"));
+ const deptCourses=courses.filter(x=>x.is_active===true&&(x.course_kind==="general"||x.department_id===departmentId||(x.department==="Theology"&&selectedDepartment?.code==="THEOLOGY")||(x.department==="Early Childhood Education"&&selectedDepartment?.code==="ECE")));
+ const originalCourseId=editing&&editingType==="course"?entries.find(x=>x.id===editing)?.course_id:undefined;
+ const selectableCourses=originalCourseId&&!deptCourses.some(x=>x.id===originalCourseId)?[...deptCourses,...courses.filter(x=>x.id===originalCourseId)]:deptCourses;
  const instructorLabel=(id:string)=>instructors.find(x=>x.id===id)?.full_name||"";
  const courseLabel=(id:string)=>{const c=courses.find(x=>x.id===id);return (locale==="my"?(c?.title_my||c?.title):c?.title)||(englishUI?"Course information unavailable":"과목 정보 없음");};
  const timeSlots=useMemo(()=>{
@@ -327,7 +329,7 @@ export default function TimetableBuilder({canManage,mutationsEnabled}:{canManage
    <label>{(englishUI?"Start time":"시작 시간")}<input type="time" value={form.start_time} onChange={e=>setForm({...form,start_time:e.target.value})}/></label>
    <label>{(englishUI?"End time":"종료 시간")}<input type="time" value={form.end_time} onChange={e=>setForm({...form,end_time:e.target.value})}/></label>
    {editingType==="event"?<label className="full">{(englishUI?"Event name":"일정명")}<input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder={(englishUI?"e.g. Chapel, Morning Devotion, Cleaning":"예: Chapel, Morning Devotion, Cleaning")}/></label>:<>
-    <label className="full">{(englishUI?"Course":"과목")}<SearchSelect value={form.course_id} placeholder={(englishUI?"Search courses":"과목 검색")} searchPlaceholder={(englishUI?"Search by course code or name":"과목 코드 또는 이름 검색")} options={deptCourses.map(c=>({value:c.id,label:`${c.course_code} · ${locale==="my"?(c.title_my||c.title):c.title}`,keywords:`${c.course_code} ${c.title}`}))} onChange={id=>setForm({...form,course_id:id})}/></label>
+    <label className="full">{(englishUI?"Course":"과목")}<SearchSelect value={form.course_id} placeholder={(englishUI?"Search courses":"과목 검색")} searchPlaceholder={(englishUI?"Search by course code or name":"과목 코드 또는 이름 검색")} options={selectableCourses.map(c=>({value:c.id,label:`${c.course_code} · ${locale==="my"?(c.title_my||c.title):c.title}`,keywords:`${c.course_code} ${c.title}`}))} onChange={id=>setForm({...form,course_id:id})}/></label>
     <label>{(englishUI?"Assigned instructor":"담당 교수")}<SearchSelect value={form.instructor_id} placeholder={(englishUI?"Search instructor (optional)":"교수 검색 (미정 가능)")} searchPlaceholder={(englishUI?"Search by instructor name or position":"교수명·직위 검색")} options={instructors.map(i=>({value:i.id,label:i.full_name,keywords:`${i.full_name} ${i.title||""}`}))} onChange={id=>setForm({...form,instructor_id:id})}/></label>
     <label>{(englishUI?"Year / class":"학년 / 반")}<input value={form.class_group} onChange={e=>setForm({...form,class_group:e.target.value})} placeholder={(englishUI?"e.g. First Year, All Students, Level 1":"예: First Year, All Students, Level 1")}/></label>
     <label>{(englishUI?"Classroom":"강의실")}<input value={form.room} onChange={e=>setForm({...form,room:e.target.value})}/></label>

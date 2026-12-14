@@ -685,8 +685,12 @@ button,a,input,select,textarea{transition-color:.16s}
 .timetable-fixed-label{font-size:12px;font-weight:750;line-height:1.4;color:#252525;padding:5px 2px}
 .timetable-fixed-label.chapel{font-size:17px}
 .timetable-course{display:flex;flex-direction:column;gap:3px;margin:2px;padding:7px 4px;min-height:48px;justify-content:center;line-height:1.25;overflow-wrap:anywhere}
-.timetable-course.blue{background:#c9dbee}
-.timetable-course.pink{background:#f0d9dc}
+.timetable-course.year-1,.timetable-day-items li.year-1{background:#dceaf8}
+.timetable-course.year-2,.timetable-day-items li.year-2{background:#e1f0e3}
+.timetable-course.year-3,.timetable-day-items li.year-3{background:#ece5f6}
+.timetable-course.year-4,.timetable-day-items li.year-4{background:#fae8d2}
+.timetable-course.year-common,.timetable-day-items li.year-common{background:#edf0f2}
+.timetable-day-items li.year-event{background:#e8e5d6}
 .timetable-course strong{font-size:11px;font-weight:700}
 .timetable-course span{font-size:10px}
 .timetable-course small{font-size:9px;color:#45515a}

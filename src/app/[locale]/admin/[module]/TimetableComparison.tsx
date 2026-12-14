@@ -8,7 +8,7 @@ type Item={row:Row;kind:"course"|"event"};
 type Loaded={scope:string;items:Item[];courses:Map<string,Row>;instructors:Map<string,Row>};
 const clock=(v:unknown)=>String(v??"").slice(0,5);
 const yearClass=(group:string)=>{const index=ACADEMIC_YEARS.findIndex(year=>year===normalizeAcademicYear(group));return index<0?"year-common":"year-"+(index+1);};
-export default function TimetableComparison({locale,terms,departments,initialTerm}:{locale:Locale;terms:Row[];departments:Row[];initialTerm:string}){
+export default function TimetableComparison({locale,terms,departments,initialTerm,onEdit}:{locale:Locale;terms:Row[];departments:Row[];initialTerm:string;onEdit?:(termId:string)=>void}){
  const local=(ko:string,en:string,my:string)=>locale==="my"?my:locale==="en"?en:ko;
  const db=useMemo(()=>createSupabaseBrowserClient(),[]);
  const [chosenTerm,setChosenTerm]=useState(initialTerm),[day,setDay]=useState(0),[loaded,setLoaded]=useState<Loaded|null>(null),[failure,setFailure]=useState<{scope:string;message:string}|null>(null),[retry,setRetry]=useState(0);
@@ -55,7 +55,7 @@ export default function TimetableComparison({locale,terms,departments,initialTer
   </article>;
  };
  return <section className="academics-panel" data-no-translate>
-  <div className="academics-panel-head"><div><h3>{local("시간표 비교","Timetable comparison","အချိန်ဇယား နှိုင်းယှဉ်ခြင်း")}</h3><p>{local("같은 학기의 두 학과 수업을 시간순으로 비교합니다. 조회 전용입니다.","Compare both departments in the same semester. Read-only.","စာသင်ကာလတူ ဌာနနှစ်ခု၏ အတန်းများကို အချိန်အလိုက် နှိုင်းယှဉ်ပါ။ ကြည့်ရှုရန်သာ။")}</p></div></div>
+  <div className="academics-panel-head"><div><h3>{local("수업 시간표","Class timetable","သင်ကြားရေး အချိန်ဇယား")}</h3><p>{local("같은 학기의 두 학과 수업을 시간순으로 비교합니다. 조회 전용입니다.","Compare both departments in the same semester. Read-only.","စာသင်ကာလတူ ဌာနနှစ်ခု၏ အတန်းများကို အချိန်အလိုက် နှိုင်းယှဉ်ပါ။ ကြည့်ရှုရန်သာ။")}</p></div>{onEdit&&<button type="button" className="academics-primary small" disabled={!termId} onClick={()=>onEdit(termId)}>{local("수정","Edit","ပြင်ဆင်ရန်")}</button>}</div>
   <div className="timetable-filters"><label>{local("학기","Semester","စာသင်ကာလ")}<select value={termId} onChange={e=>setChosenTerm(e.target.value)}>{terms.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><label>{local("요일","Day","နေ့")}<select value={day} onChange={e=>setDay(Number(e.target.value))}><option value={0}>{local("주간 전체","Full week","တစ်ပတ်လုံး")}</option>{days.map((name,i)=><option key={i} value={i+1}>{name}</option>)}</select></label></div>
   {!termId||!leftId||!rightId?<p role="status">{local("학기 또는 학과 정보가 없습니다.","Semester or department information is unavailable.","စာသင်ကာလ သို့မဟုတ် ဌာန အချက်အလက် မရှိပါ။")}</p>:error?<div className="academics-alert error" role="alert">{local("시간표를 불러오지 못했습니다.","Unable to load timetable.","အချိန်ဇယားကို ဖတ်၍မရပါ။")} <button className="timetable-secondary" onClick={()=>setRetry(x=>x+1)}>{local("다시 시도","Retry","ထပ်မံကြိုးစားရန်")}</button></div>:!data?<p role="status">{local("불러오는 중…","Loading…","ဖွင့်နေပါသည်…")}</p>:
   <div>{days.map((name,index)=>{

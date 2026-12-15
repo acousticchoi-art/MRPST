@@ -105,10 +105,31 @@ async function GraduateEthnicityPanel({supabase,lang,expectedCount}:{supabase:No
   const sorted=[...grouped.entries()].sort(([a,x],[b,y])=>a===null?1:b===null?-1:y.total-x.total||a.localeCompare(b,"en"));
   const showOther=totals.other>0;
   return <section className="dashboard-panel" style={{marginBottom:16,minWidth:0}} data-no-inline-edit data-no-translate>
+    <style>{`
+      @media (max-width: 1000px) {
+        .admin .student-table.graduate-ethnicity-table {
+          width: 100%; min-width: 0; table-layout: fixed; white-space: normal;
+        }
+        .admin .graduate-ethnicity-table .graduate-ethnicity-name { width: 34%; }
+        .admin .graduate-ethnicity-table[data-has-other="true"] .graduate-ethnicity-name { width: 28%; }
+        .admin .graduate-ethnicity-table :is(th,td) {
+          box-sizing: border-box; padding: 10px 4px; font-size: 12px;
+          line-height: 1.45; white-space: normal; overflow-wrap: anywhere;
+          word-break: normal; overflow: visible; text-overflow: clip; max-width: none;
+        }
+        .admin .graduate-ethnicity-table th { font-size: 11px; }
+        .admin .graduate-ethnicity-table .graduate-ece-full { display: none; }
+        .admin .graduate-ethnicity-table .graduate-ece-short { display: inline; }
+      }
+      @media (min-width: 1001px) {
+        .admin .graduate-ethnicity-table .graduate-ece-short { display: none; }
+      }
+    `}</style>
     <div className="dashboard-panel-head"><div><h2>{t.title}</h2><p className="dashboard-empty" style={{padding:0,textAlign:"left",margin:"6px 0 12px"}}>{t.note}</p></div></div>
     {failed||rows.length!==expectedCount?<p className="dashboard-empty" role="alert">{t.error}</p>:!rows.length?<p className="dashboard-empty">{t.empty}</p>:<div className="student-table-wrap">
-      <table className="student-table" aria-label={t.title}>
-        <thead><tr><th scope="col">{t.ethnicity}</th><th scope="col" style={{textAlign:"right"}}>{t.theology}</th><th scope="col" style={{textAlign:"right"}}>{t.ece}</th>{showOther&&<th scope="col" style={{textAlign:"right"}}>{t.other}</th>}<th scope="col" style={{textAlign:"right"}}>{t.total}</th></tr></thead>
+      <table className="student-table graduate-ethnicity-table" aria-label={t.title} data-has-other={showOther?"true":"false"}>
+        <colgroup><col className="graduate-ethnicity-name"/><col/><col/>{showOther&&<col/>}<col/></colgroup>
+        <thead><tr><th scope="col">{t.ethnicity}</th><th scope="col" style={{textAlign:"right"}}>{t.theology}</th><th scope="col" style={{textAlign:"right"}}>{lang==="en"?<><span className="graduate-ece-full">{t.ece}</span><abbr className="graduate-ece-short" title={t.ece}>ECE</abbr></>:t.ece}</th>{showOther&&<th scope="col" style={{textAlign:"right"}}>{t.other}</th>}<th scope="col" style={{textAlign:"right"}}>{t.total}</th></tr></thead>
         <tbody>{sorted.map(([ethnicity,counts])=><tr key={ethnicity===null?"missing":"ethnicity:"+ethnicity}><td>{ethnicity??t.missing}</td><td style={{textAlign:"right"}}>{counts.theology}</td><td style={{textAlign:"right"}}>{counts.ece}</td>{showOther&&<td style={{textAlign:"right"}}>{counts.other}</td>}<td style={{textAlign:"right",fontWeight:650}}>{counts.total}</td></tr>)}</tbody>
         <tfoot><tr style={{background:"#f7f7f4",fontWeight:700}}><td>{t.total}</td><td style={{textAlign:"right"}}>{totals.theology}</td><td style={{textAlign:"right"}}>{totals.ece}</td>{showOther&&<td style={{textAlign:"right"}}>{totals.other}</td>}<td style={{textAlign:"right"}}>{totals.total}</td></tr></tfoot>
       </table>
